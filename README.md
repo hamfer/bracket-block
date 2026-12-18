@@ -4,48 +4,100 @@
 [![Version](https://img.shields.io/jetbrains/plugin/v/23199-bracket-block.svg)](https://plugins.jetbrains.com/plugin/23199-bracket-block)
 [![Downloads](https://img.shields.io/jetbrains/plugin/d/23199-bracket-block.svg)](https://plugins.jetbrains.com/plugin/23199-bracket-block)
 
-[//]: # (## Template ToDo list)
-
-[//]: # (- [x] Create a new [IntelliJ Platform Plugin Template][template] project.)
-
-[//]: # (- [ ] Get familiar with the [template documentation][template].)
-
-[//]: # (- [ ] Adjust the [pluginGroup]&#40;./gradle.properties&#41;, [plugin ID]&#40;./src/main/resources/META-INF/plugin.xml&#41; and [sources package]&#40;./src/main/kotlin&#41;.)
-
-[//]: # (- [ ] Adjust the plugin description in `README` &#40;see [Tips][docs:plugin-description]&#41;)
-
-[//]: # (- [ ] Review the [Legal Agreements]&#40;https://plugins.jetbrains.com/docs/marketplace/legal-agreements.html?from=IJPluginTemplate&#41;.)
-
-[//]: # (- [ ] [Publish a plugin manually]&#40;https://plugins.jetbrains.com/docs/intellij/publishing-plugin.html?from=IJPluginTemplate&#41; for the first time.)
-
-[//]: # (- [ ] Set the `PLUGIN_ID` in the above README badges.)
-
-[//]: # (- [ ] Set the [Plugin Signing]&#40;https://plugins.jetbrains.com/docs/intellij/plugin-signing.html?from=IJPluginTemplate&#41; related [secrets]&#40;https://github.com/JetBrains/intellij-platform-plugin-template#environment-variables&#41;.)
-
-[//]: # (- [ ] Set the [Deployment Token]&#40;https://plugins.jetbrains.com/docs/marketplace/plugin-upload.html?from=IJPluginTemplate&#41;.)
-
-[//]: # (- [ ] Click the <kbd>Watch</kbd> button on the top of the [IntelliJ Platform Plugin Template][template] to be notified about releases containing new features and fixes.)
-
 <!-- Plugin description -->
-Nested Block Highlighting for JetBrains Product.
-Enhance your coding experience with the Nested Block Highlighting Plugin for JetBrains IDEs!
-Usage: Just install the plugin, and It's ready to use.
+<p><b>Bracket Block</b> highlights the nested code block (brackets, braces, parentheses, or quotes) that contains the caret, making scope boundaries visible at a glance.</p>
+<ul>
+  <li>Highlights the innermost matching bracket pair and its full visual-line scope, including multiline and folded blocks</li>
+  <li>Customizable background (solid or multi-stop gradient) and border (solid or gradient, with solid, dashed, dotted, dash-dot, or long-dash styles)</li>
+  <li>Smooth animations when the highlight moves between blocks or appears/disappears: configurable speed (0.1x–3x) and easing curve (linear, ease in, ease out, ease in-out)</li>
+  <li>Per-language symbol toggles so you can enable only the brackets, braces, or quotes you care about</li>
+  <li>Filters to highlight only multiline pairs and to skip empty blocks</li>
+  <li>Options to exclude brace characters from the highlight and align multiline highlights to the shortest body-line indent</li>
+  <li>Live code preview inside the settings page</li>
+</ul>
 <!-- Plugin description end -->
+
+## Features
+
+### Highlight rendering
+
+- The highlight follows the caret and snaps to the innermost enclosing bracket pair.
+- Background and border are painted from one shared contour, so they stay aligned during moves and reshape together between single-line and multiline blocks.
+- Background supports solid colour or gradient with editable stops and angle.
+- Border supports solid colour or gradient, adjustable width, corner radius, and five stroke styles.
+- Handles multiline blocks, folded lines, brace-only lines, nested blocks, and longest-line extension.
+
+### Animation
+
+- Moving the caret between two blocks glides the highlight between their shapes.
+- Moving to/from no block animates an entrance from the editor viewport or a ghost fade-out toward it.
+- Changing target mid-transition continues from the exact shape and opacity on screen instead of snapping.
+- Animation can be disabled, and speed/easing can be tuned in settings.
+
+### Languages and symbols
+
+- **Java** — parentheses, brackets, braces, angle brackets, single/double quotes, multiline strings (`"""`)
+- **Kotlin** — parentheses, brackets, braces, angle brackets, single/double quotes, multiline strings (`"""`)
+- **JavaScript / TypeScript** (when the JetBrains JavaScript plugin is installed) — parentheses, brackets, braces, angle brackets, single/double quotes, backtick template literals
+- **Default** — a fallback listener for all other languages, highlighting parentheses, brackets, braces, angle brackets, and single/double quotes on one line
+
+Each installed language can toggle symbol categories independently in settings.
+
+### Highlight filters
+
+- **Only multiline** — ignore single-line pairs so only blocks spanning multiple lines are highlighted.
+- **Remove highlight when empty** — skip pairs whose body is empty.
 
 ## Installation
 
 - Using the IDE built-in plugin system:
-  
+
   <kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>Marketplace</kbd> > <kbd>Search for "bracket-block"</kbd> >
   <kbd>Install</kbd>
-  
+
 - Manually:
 
   Download the [latest release](https://github.com/Hamfer/bracket-block/releases/latest) and install it manually using
   <kbd>Settings/Preferences</kbd> > <kbd>Plugins</kbd> > <kbd>⚙️</kbd> > <kbd>Install plugin from disk...</kbd>
 
+## Configuration
+
+Open <kbd>Settings/Preferences</kbd>, search for **Bracket Block**, and configure:
+
+- **Background** — enable background, choose solid/gradient mode, colours, stops, and angle
+- **Border** — enable border, choose solid/gradient mode, colours/stops, angle, width, corner arc, style, and dash/dot gaps
+- **Animation** — enable animation, speed multiplier, and easing curve
+- **Highlight** — exclude braces, exclude indent when braces are trimmed, only multiline, remove highlight when empty
+- **Languages** — per-language symbol category checkboxes
+- A live code preview reflects changes before you apply them
+
+## Compatibility
+
+- IntelliJ IDEA Community/Ultimate and other JetBrains IDEs based on the IntelliJ Platform
+- Since build `223`, targeting platform `2025.1.1`
+- Kotlin 2.1.20, JVM 17
+
+## Development
+
+```bash
+# Run all tests
+./gradlew test
+
+# Run one test class or method
+./gradlew test --tests "com.github.hamfer.bracketblock.GeneralPluginTests"
+./gradlew test --tests "com.github.hamfer.bracketblock.AnimationSettingsTests.testAnimationOffSnapsToTheNewBlock"
+
+# Build the plugin distribution
+./gradlew buildPlugin
+
+# Run a sandbox IDE with the plugin installed
+./gradlew runIde
+```
+
+See [`CLAUDE.md`](CLAUDE.md) for architecture details and rendering/animation internals.
 
 ---
+
 Plugin based on the [IntelliJ Platform Plugin Template][template].
 
 [template]: https://github.com/JetBrains/intellij-platform-plugin-template
