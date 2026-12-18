@@ -1,7 +1,6 @@
 package com.github.hamfer.bracketblock
 
 import com.github.hamfer.bracketblock.brace.BracePair
-import com.github.hamfer.bracketblock.brace.BraceTokenTypes
 import com.github.hamfer.bracketblock.highlighter.render.HighlightGeometryCalculator
 import com.github.hamfer.bracketblock.highlighter.render.HighlightPaintLine
 import com.github.hamfer.bracketblock.settings.PluginSettingsState
@@ -23,7 +22,7 @@ internal class TestCalculator(
 
     fun calculate(editor: Editor): List<HighlightPaintLine> = HighlightGeometryCalculator.calculate(
         editor,
-        BracePair(BraceTokenTypes.DOUBLE_QUOTE, BraceTokenTypes.DOUBLE_QUOTE, "(", ")", start, end),
+        BracePair("(", ")", start, end),
         state
     )
 }

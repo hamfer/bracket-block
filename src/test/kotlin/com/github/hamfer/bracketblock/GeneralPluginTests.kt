@@ -21,7 +21,7 @@ import java.io.File
 class GeneralPluginTests : BasePlatformTestCase() {
 
     fun testHighlightRefreshesAfterUndoAndRedoWithoutCaretMove() {
-        val state = PluginSettings.getInstance().getState()
+        val state = PluginSettings.getInstance().state
         val previousExclude = state.excludeBracesFromHighlight
         val previousIndent = state.excludeIndentWhenBracesTrimmed
         try {

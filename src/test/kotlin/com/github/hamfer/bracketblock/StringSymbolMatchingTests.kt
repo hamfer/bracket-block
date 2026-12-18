@@ -213,7 +213,7 @@ class StringSymbolMatchingTests : BasePlatformTestCase() {
             ),
         )
 
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         try {
             // Test with excludeBracesFromHighlight = true

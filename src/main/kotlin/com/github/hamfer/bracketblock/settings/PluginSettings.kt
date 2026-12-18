@@ -21,15 +21,11 @@ class PluginSettings private constructor() : PersistentStateComponent<PluginSett
     private var state = PluginSettingsState()
 
     override fun getState(): PluginSettingsState {
-        return this.state
+        return state
     }
 
     override fun loadState(state: PluginSettingsState) {
         this.state = state
-    }
-
-    fun setBorderColor(color: Int) {
-        getState().borderColor = color
     }
 
     fun getBorderColor(): Color {
@@ -53,24 +49,8 @@ class PluginSettings private constructor() : PersistentStateComponent<PluginSett
         getState().borderGradientAngle = angle.coerceIn(0, 359)
     }
 
-    fun getBorderGradientAngle(): Int {
-        return getState().borderGradientAngle
-    }
-
-    fun setBackgroundColor(color: Int) {
-        getState().backgroundColor = color
-    }
-
     fun getBackgroundColor(): Color {
         return intToColor(getState().backgroundColor)
-    }
-
-    fun setBackgroundEndColor(color: Int) {
-        getState().backgroundEndColor = color
-    }
-
-    fun getBackgroundEndColor(): Color {
-        return intToColor(getState().backgroundEndColor)
     }
 
     fun getGradientStops(): List<GradientStop> {

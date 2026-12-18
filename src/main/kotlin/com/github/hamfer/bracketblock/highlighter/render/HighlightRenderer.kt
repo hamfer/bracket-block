@@ -1,7 +1,6 @@
 package com.github.hamfer.bracketblock.highlighter.render
 
 import com.github.hamfer.bracketblock.brace.BracePair
-import com.github.hamfer.bracketblock.brace.BraceTokenTypes
 import com.github.hamfer.bracketblock.settings.AnimationCurve
 import com.github.hamfer.bracketblock.settings.BackgroundMode
 import com.github.hamfer.bracketblock.settings.BorderMode
@@ -21,6 +20,8 @@ import java.awt.LinearGradientPaint
 import java.awt.MultipleGradientPaint
 import java.awt.RenderingHints
 import java.awt.geom.Path2D
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Renders the gradient scope highlight using paint lines from HighlightGeometryCalculator. */
 class HighlightRenderer(
@@ -74,8 +75,6 @@ class HighlightRenderer(
             val end = endOffset.coerceIn(start, text.length)
             if (start >= end) return emptyList()
             val bracePair = BracePair(
-                BraceTokenTypes.DOUBLE_QUOTE,
-                BraceTokenTypes.DOUBLE_QUOTE,
                 text.subSequence(start, start + 1).toString(),
                 text.subSequence(end - 1, end).toString(),
                 start,
@@ -260,8 +259,8 @@ class HighlightRenderer(
      */
     private fun gradientEndpoints(bounds: HighlightShape.Bounds, angle: Int): FloatArray {
         val angleRad = Math.toRadians((angle - 90).toDouble())
-        val dx = bounds.halfWidth * Math.cos(angleRad)
-        val dy = bounds.halfHeight * Math.sin(angleRad)
+        val dx = bounds.halfWidth * cos(angleRad)
+        val dy = bounds.halfHeight * sin(angleRad)
         return floatArrayOf(
             (bounds.centerX - dx).toFloat(),
             (bounds.centerY - dy).toFloat(),

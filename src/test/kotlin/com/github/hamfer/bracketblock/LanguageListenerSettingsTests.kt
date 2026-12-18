@@ -143,7 +143,7 @@ class LanguageListenerSettingsTests : BasePlatformTestCase() {
     }
 
     fun testDisablingCategoryHidesItsPairs() {
-        val state = PluginSettings.getInstance().getState()
+        val state = PluginSettings.getInstance().state
         val previous = HashMap(state.languageSymbolsEnabled)
         try {
             state.languageSymbolsEnabled.clear()

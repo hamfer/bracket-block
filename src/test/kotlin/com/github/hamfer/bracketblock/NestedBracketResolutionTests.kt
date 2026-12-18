@@ -155,7 +155,7 @@ class NestedBracketResolutionTests : BasePlatformTestCase() {
 
     fun testNestedWithBraceExclusionEnabled() {
         // Test with excludeBracesFromHighlight setting enabled
-        val state = PluginSettings.getInstance().getState()
+        val state = PluginSettings.getInstance().state
         val previousExclude = state.excludeBracesFromHighlight
         val previousIndent = state.excludeIndentWhenBracesTrimmed
         try {
@@ -503,7 +503,7 @@ class NestedBracketResolutionTests : BasePlatformTestCase() {
     }
 
     fun testCalculatorNestedWithBraceExclusionEnabled() {
-        val state = PluginSettings.getInstance().getState()
+        val state = PluginSettings.getInstance().state
         val previousExclude = state.excludeBracesFromHighlight
         val previousIndent = state.excludeIndentWhenBracesTrimmed
         try {

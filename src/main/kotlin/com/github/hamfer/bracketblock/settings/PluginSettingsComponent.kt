@@ -17,7 +17,10 @@ import javax.swing.*
 import javax.swing.text.DocumentFilter
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sin
 
 
 class PluginSettingsComponent {
@@ -34,7 +37,6 @@ class PluginSettingsComponent {
     private val backgroundStartColorSwatch = ColorSwatchPanel()
     private var currentBorderColor = Color.WHITE
     private var currentBackgroundStartColor = Color(255, 255, 255, 45)
-    private var currentBackgroundEndColor = Color(255, 255, 255, 0)
     val excludeBracesFromHighlight = JBCheckBox("Exclude braces from highlight")
     val excludeIndentWhenBracesTrimmed = JBCheckBox("Exclude indent when braces are trimmed")
     val onlyMultilineHighlight = JBCheckBox("Only highlight multi-line blocks")
@@ -69,17 +71,17 @@ class PluginSettingsComponent {
         PluginSettingsState.MAX_ANIMATION_SPEED_STEPS,
         PluginSettingsState.animationSpeedSteps(1f)
     )
-    val animationSpeedValueLabel = JBLabel()
-    val animationCurveCombo = ComboBox<AnimationCurve>(AnimationCurve.entries.toTypedArray())
-    val backgroundModeCombo = ComboBox<BackgroundMode>(arrayOf(BackgroundMode.GRADIENT, BackgroundMode.SOLID))
-    val borderModeCombo = ComboBox<BorderMode>(arrayOf(BorderMode.GRADIENT, BorderMode.SOLID))
-    val borderStyleCombo = ComboBox<BorderStyle>(BorderStyle.entries.toTypedArray())
-    internal var borderWidthField: javax.swing.JTextField? = null
-    internal var cornerArcField: javax.swing.JTextField? = null
-    internal var borderDashGapField: javax.swing.JTextField? = null
-    internal var borderDotGapField: javax.swing.JTextField? = null
-    val gradientAngleLabel = JBLabel("°")
-    val borderGradientAngleLabel = JBLabel("°")
+    private val animationSpeedValueLabel = JBLabel()
+    val animationCurveCombo = ComboBox(AnimationCurve.entries.toTypedArray())
+    val backgroundModeCombo = ComboBox(arrayOf(BackgroundMode.GRADIENT, BackgroundMode.SOLID))
+    val borderModeCombo = ComboBox(arrayOf(BorderMode.GRADIENT, BorderMode.SOLID))
+    val borderStyleCombo = ComboBox(BorderStyle.entries.toTypedArray())
+    internal var borderWidthField: JTextField? = null
+    internal var cornerArcField: JTextField? = null
+    internal var borderDashGapField: JTextField? = null
+    internal var borderDotGapField: JTextField? = null
+    private val gradientAngleLabel = JBLabel("°")
+    private val borderGradientAngleLabel = JBLabel("°")
 
     // JBTree for symbol settings with checkboxes (grouped by language)
     private var symbolTree: Tree? = null
@@ -111,25 +113,24 @@ class PluginSettingsComponent {
     private var borderGradientEditor: GradientEditor? = null
     private var borderSolidColorLabel: JBLabel? = null
 
-    internal var angleTextField: javax.swing.JTextField? = null
-    internal var borderAngleTextField: javax.swing.JTextField? = null
+    internal var angleTextField: JTextField? = null
+    internal var borderAngleTextField: JTextField? = null
     internal var anglePicker: CircularAnglePicker? = null
     internal var borderAnglePicker: CircularAnglePicker? = null
 
     init {
         val instance = PluginSettings.getInstance()
-        val state = instance.getState()
+        val state = instance.state
         currentBorderColor = Color(state.borderColor)
         currentBackgroundStartColor = instance.getBackgroundColor()
-        currentBackgroundEndColor = instance.getBackgroundEndColor()
         enableBackground.isSelected = state.enableBackground
         enableBorder.isSelected = state.enableBorder
         enableAnimation.isSelected = state.enableAnimation
         setAnimationSpeedScale(state.animationSpeedScale)
         setAnimationCurve(state.animationCurve)
-        backgroundModeCombo.setSelectedItem(state.backgroundMode)
-        borderModeCombo.setSelectedItem(state.borderMode)
-        borderStyleCombo.setSelectedItem(state.borderStyle)
+        backgroundModeCombo.selectedItem = state.backgroundMode
+        borderModeCombo.selectedItem = state.borderMode
+        borderStyleCombo.selectedItem = state.borderStyle
         excludeBracesFromHighlight.isSelected = state.excludeBracesFromHighlight
         excludeIndentWhenBracesTrimmed.isSelected = state.excludeIndentWhenBracesTrimmed
         excludeIndentWhenBracesTrimmed.isEnabled = state.excludeBracesFromHighlight
@@ -290,7 +291,7 @@ class PluginSettingsComponent {
     }
 
     /** Draft state reflecting every control as currently shown in the UI. */
-    internal fun snapshotPreviewState(): PluginSettingsState {
+    private fun snapshotPreviewState(): PluginSettingsState {
         val draft = PluginSettingsState(
             borderGradientStops = getBorderGradientStops().toMutableList(),
             borderMode = getBorderMode(),
@@ -437,24 +438,16 @@ class PluginSettingsComponent {
 
     private fun createBackgroundModePanel(): JPanel {
         val panel = row()
-        backgroundModeCombo.renderer = object : ListCellRenderer<BackgroundMode> {
-            override fun getListCellRendererComponent(
-                list: JList<out BackgroundMode>?,
-                value: BackgroundMode?,
-                index: Int,
-                isSelected: Boolean,
-                cellHasFocus: Boolean
-            ): Component {
-                val text = when (value) {
-                    BackgroundMode.GRADIENT -> "Gradient"
-                    BackgroundMode.SOLID -> "Solid color"
-                    else -> ""
-                }
-                return JBLabel(text)
+        backgroundModeCombo.renderer = ListCellRenderer<BackgroundMode> { _, value, _, _, _ ->
+            val text = when (value) {
+                BackgroundMode.GRADIENT -> "Gradient"
+                BackgroundMode.SOLID -> "Solid color"
+                else -> ""
             }
+            JBLabel(text)
         }
-        backgroundModeCombo.setPreferredSize(Dimension(140, 24))
-        backgroundModeCombo.setMaximumSize(Dimension(140, 24))
+        backgroundModeCombo.preferredSize = Dimension(140, 24)
+        backgroundModeCombo.maximumSize = Dimension(140, 24)
         val label = JBLabel("Mode:")
         label.alignmentX = Component.LEFT_ALIGNMENT
         panel.add(label)
@@ -465,24 +458,16 @@ class PluginSettingsComponent {
 
     private fun createBorderModePanel(): JPanel {
         val panel = row()
-        borderModeCombo.renderer = object : ListCellRenderer<BorderMode> {
-            override fun getListCellRendererComponent(
-                list: JList<out BorderMode>?,
-                value: BorderMode?,
-                index: Int,
-                isSelected: Boolean,
-                cellHasFocus: Boolean
-            ): Component {
-                val text = when (value) {
-                    BorderMode.GRADIENT -> "Gradient"
-                    BorderMode.SOLID -> "Solid color"
-                    else -> ""
-                }
-                return JBLabel(text)
+        borderModeCombo.renderer = ListCellRenderer<BorderMode> { _, value, _, _, _ ->
+            val text = when (value) {
+                BorderMode.GRADIENT -> "Gradient"
+                BorderMode.SOLID -> "Solid color"
+                else -> ""
             }
+            JBLabel(text)
         }
-        borderModeCombo.setPreferredSize(Dimension(140, 24))
-        borderModeCombo.setMaximumSize(Dimension(140, 24))
+        borderModeCombo.preferredSize = Dimension(140, 24)
+        borderModeCombo.maximumSize = Dimension(140, 24)
         val label = JBLabel("Mode:")
         label.alignmentX = Component.LEFT_ALIGNMENT
         panel.add(label)
@@ -499,9 +484,9 @@ class PluginSettingsComponent {
         panel.add(label)
         panel.add(Box.createHorizontalStrut(8))
 
-        borderColorSwatch.setPreferredSize(Dimension(32, 24))
-        borderColorSwatch.setMaximumSize(Dimension(32, 24))
-        borderColorSwatch.setMinimumSize(Dimension(32, 24))
+        borderColorSwatch.preferredSize = Dimension(32, 24)
+        borderColorSwatch.maximumSize = Dimension(32, 24)
+        borderColorSwatch.minimumSize = Dimension(32, 24)
         borderColorSwatch.onClick = { showBorderColorChooser() }
 
         borderSolidColorLabel = JBLabel(toHexRGBA(currentBorderColor))
@@ -560,13 +545,13 @@ class PluginSettingsComponent {
         panel.add(Box.createHorizontalStrut(8))
 
         // Angle text input field
-        borderAngleTextField = javax.swing.JTextField(4)
+        borderAngleTextField = JTextField(4)
         borderAngleTextField?.maximumSize = Dimension(50, 24)
         borderAngleTextField?.horizontalAlignment = SwingConstants.RIGHT
-        borderAngleTextField?.text = "${initialAngle}"
+        borderAngleTextField?.text = "$initialAngle"
 
         // DocumentFilter to restrict input to digits 0-359
-        (borderAngleTextField?.document as? javax.swing.text.PlainDocument)?.setDocumentFilter(object : DocumentFilter() {
+        (borderAngleTextField?.document as? javax.swing.text.PlainDocument)?.documentFilter = object : DocumentFilter() {
             override fun insertString(fb: FilterBypass, offset: Int, string: String?, attr: javax.swing.text.AttributeSet?) {
                 string?.let { s ->
                     val currentText = fb.document.getText(0, fb.document.length)
@@ -594,7 +579,7 @@ class PluginSettingsComponent {
                     super.remove(fb, offset, length)
                 }
             }
-        })
+        }
 
         // Update angle on text change (not just Enter)
         borderAngleTextField?.document?.addDocumentListener(object : javax.swing.event.DocumentListener {
@@ -647,14 +632,8 @@ class PluginSettingsComponent {
 
     private fun createAnimationCurvePanel(): JPanel {
         val panel = row()
-        animationCurveCombo.renderer = object : ListCellRenderer<AnimationCurve> {
-            override fun getListCellRendererComponent(
-                list: JList<out AnimationCurve>?,
-                value: AnimationCurve?,
-                index: Int,
-                isSelected: Boolean,
-                cellHasFocus: Boolean
-            ): Component = JBLabel(value?.displayName ?: "")
+        animationCurveCombo.renderer = ListCellRenderer<AnimationCurve> { _, value, _, _, _ ->
+            JBLabel(value?.displayName ?: "")
         }
         animationCurveCombo.preferredSize = Dimension(140, 24)
         animationCurveCombo.maximumSize = Dimension(140, 24)
@@ -669,7 +648,7 @@ class PluginSettingsComponent {
     }
 
     /** "0.1x" .. "3x"; whole scales drop the decimals. */
-    internal fun animationSpeedLabel(scale: Float?): String {
+    private fun animationSpeedLabel(scale: Float?): String {
         if (scale == null) return ""
         val text = if (scale == scale.toInt().toFloat()) scale.toInt().toString()
         else String.format(java.util.Locale.ROOT, "%.1f", scale)
@@ -729,17 +708,11 @@ class PluginSettingsComponent {
 
     private fun createBorderStylePanel(): JPanel {
         val panel = row()
-        borderStyleCombo.renderer = object : ListCellRenderer<BorderStyle> {
-            override fun getListCellRendererComponent(
-                list: JList<out BorderStyle>?,
-                value: BorderStyle?,
-                index: Int,
-                isSelected: Boolean,
-                cellHasFocus: Boolean
-            ): Component = JBLabel(borderStyleLabel(value))
+        borderStyleCombo.renderer = ListCellRenderer<BorderStyle> { _, value, _, _, _ ->
+            JBLabel(borderStyleLabel(value))
         }
-        borderStyleCombo.setPreferredSize(Dimension(140, 24))
-        borderStyleCombo.setMaximumSize(Dimension(140, 24))
+        borderStyleCombo.preferredSize = Dimension(140, 24)
+        borderStyleCombo.maximumSize = Dimension(140, 24)
         val label = JBLabel("Style:")
         label.alignmentX = Component.LEFT_ALIGNMENT
         panel.add(label)
@@ -761,7 +734,7 @@ class PluginSettingsComponent {
     private fun createBorderGapPanel(
         label: String,
         initial: Float,
-        fieldSetter: (javax.swing.JTextField) -> Unit
+        fieldSetter: (JTextField) -> Unit
     ): JPanel = createNumberPanel(
         label = label,
         initial = initial,
@@ -778,7 +751,7 @@ class PluginSettingsComponent {
         min: Float,
         max: Float,
         suffix: String,
-        fieldSetter: (javax.swing.JTextField) -> Unit
+        fieldSetter: (JTextField) -> Unit
     ): JPanel {
         val panel = row()
 
@@ -787,12 +760,12 @@ class PluginSettingsComponent {
         panel.add(labelComponent)
         panel.add(Box.createHorizontalStrut(8))
 
-        val field = javax.swing.JTextField(formatNumber(initial), 4)
+        val field = JTextField(formatNumber(initial), 4)
         field.maximumSize = Dimension(50, 24)
         field.horizontalAlignment = SwingConstants.RIGHT
         fieldSetter(field)
 
-        (field.document as? javax.swing.text.PlainDocument)?.setDocumentFilter(object : DocumentFilter() {
+        (field.document as? javax.swing.text.PlainDocument)?.documentFilter = object : DocumentFilter() {
             private fun acceptable(text: String): Boolean =
                 text.isEmpty() || text == "." || text.toFloatOrNull()?.let { it in min..max } == true
 
@@ -821,7 +794,7 @@ class PluginSettingsComponent {
                 val next = current.substring(0, offset) + current.substring(offset + length)
                 if (acceptable(next)) super.remove(fb, offset, length)
             }
-        })
+        }
 
         field.document.addDocumentListener(object : javax.swing.event.DocumentListener {
             override fun insertUpdate(e: javax.swing.event.DocumentEvent) { refreshPreview() }
@@ -836,7 +809,7 @@ class PluginSettingsComponent {
         return panel
     }
 
-    internal fun formatNumber(value: Float): String =
+    private fun formatNumber(value: Float): String =
         if (value == value.toInt().toFloat()) value.toInt().toString() else value.toString()
 
     private fun createBackgroundStartColorPanel(): JPanel {
@@ -847,9 +820,9 @@ class PluginSettingsComponent {
         panel.add(label)
         panel.add(Box.createHorizontalStrut(8))
 
-        backgroundStartColorSwatch.setPreferredSize(Dimension(32, 24))
-        backgroundStartColorSwatch.setMaximumSize(Dimension(32, 24))
-        backgroundStartColorSwatch.setMinimumSize(Dimension(32, 24))
+        backgroundStartColorSwatch.preferredSize = Dimension(32, 24)
+        backgroundStartColorSwatch.maximumSize = Dimension(32, 24)
+        backgroundStartColorSwatch.minimumSize = Dimension(32, 24)
         backgroundStartColorSwatch.onClick = { showBackgroundStartColorChooser() }
 
         backgroundStartColorLabel = JBLabel(toHexRGBA(currentBackgroundStartColor))
@@ -891,15 +864,6 @@ class PluginSettingsComponent {
         return (color.alpha shl 24) or (color.red shl 16) or (color.green shl 8) or color.blue
     }
 
-    private fun intToColor(argb: Int): Color {
-        return Color(
-            (argb shr 16) and 0xFF,
-            (argb shr 8) and 0xFF,
-            argb and 0xFF,
-            (argb shr 24) and 0xFF
-        )
-    }
-
     private fun createGradientAnglePanel(): JPanel {
         val panel = row()
         val initialAngle = PluginSettings.getInstance().state.gradientAngle
@@ -923,13 +887,13 @@ class PluginSettingsComponent {
         panel.add(Box.createHorizontalStrut(8))
 
         // Angle text input field
-        angleTextField = javax.swing.JTextField(4)
+        angleTextField = JTextField(4)
         angleTextField?.maximumSize = Dimension(50, 24)
         angleTextField?.horizontalAlignment = SwingConstants.RIGHT
-        angleTextField?.text = "${initialAngle}"
+        angleTextField?.text = "$initialAngle"
 
         // DocumentFilter to restrict input to digits 0-359
-        (angleTextField?.document as? javax.swing.text.PlainDocument)?.setDocumentFilter(object : DocumentFilter() {
+        (angleTextField?.document as? javax.swing.text.PlainDocument)?.documentFilter = object : DocumentFilter() {
             override fun insertString(fb: FilterBypass, offset: Int, string: String?, attr: javax.swing.text.AttributeSet?) {
                 string?.let { s ->
                     val currentText = fb.document.getText(0, fb.document.length)
@@ -957,7 +921,7 @@ class PluginSettingsComponent {
                     super.remove(fb, offset, length)
                 }
             }
-        })
+        }
 
         // Update angle on text change (not just Enter)
         angleTextField?.document?.addDocumentListener(object : javax.swing.event.DocumentListener {
@@ -998,8 +962,8 @@ class PluginSettingsComponent {
         }
 
         init {
-            setOpaque(false)
-            setToolTipText("Click and drag to set gradient angle (0-360°)")
+            isOpaque = false
+            toolTipText = "Click and drag to set gradient angle (0-360°)"
             // Fixed size
             preferredSize = Dimension(SIZE, SIZE)
             minimumSize = Dimension(SIZE, SIZE)
@@ -1028,7 +992,7 @@ class PluginSettingsComponent {
             val centerY = height / 2.0
             val dx = e.x - centerX
             val dy = e.y - centerY
-            val newAngle = (Math.toDegrees(Math.atan2(dy.toDouble(), dx.toDouble())) + 90).toInt()
+            val newAngle = (Math.toDegrees(atan2(dy, dx)) + 90).toInt()
             angle = (newAngle % 360 + 360) % 360
             onAngleChange(angle)
             repaint()
@@ -1066,17 +1030,17 @@ class PluginSettingsComponent {
 
             // Indicator line direction (from center to arrowhead)
             val angleRad = Math.toRadians((angle - 90).toDouble())
-            val indicatorX1 = centerX - radius * 0.9 * Math.cos(angleRad)
-            val indicatorY1 = centerY - radius * 0.9 * Math.sin(angleRad)
-            val indicatorX2 = centerX + radius * 0.9 * Math.cos(angleRad)
-            val indicatorY2 = centerY + radius * 0.9 * Math.sin(angleRad)
+            val indicatorX1 = centerX - radius * 0.9 * cos(angleRad)
+            val indicatorY1 = centerY - radius * 0.9 * sin(angleRad)
+            val indicatorX2 = centerX + radius * 0.9 * cos(angleRad)
+            val indicatorY2 = centerY + radius * 0.9 * sin(angleRad)
 
             // Background circle with multi-stop gradient following indicator line direction
             // Start color at negative end, end color at positive end (arrowhead)
-            val gradX1 = (centerX - radius * Math.cos(angleRad)).toFloat()
-            val gradY1 = (centerY - radius * Math.sin(angleRad)).toFloat()
-            val gradX2 = (centerX + radius * Math.cos(angleRad)).toFloat()
-            val gradY2 = (centerY + radius * Math.sin(angleRad)).toFloat()
+            val gradX1 = (centerX - radius * cos(angleRad)).toFloat()
+            val gradY1 = (centerY - radius * sin(angleRad)).toFloat()
+            val gradX2 = (centerX + radius * cos(angleRad)).toFloat()
+            val gradY2 = (centerY + radius * sin(angleRad)).toFloat()
 
             // Create multi-stop gradient
             val paint = if (gradientStops.size >= 2) {
@@ -1115,19 +1079,19 @@ class PluginSettingsComponent {
             val arrowAngle1 = angleRad + Math.toRadians(150.0)
             val arrowAngle2 = angleRad - Math.toRadians(150.0)
 
-            val arrowX1 = indicatorX2 + arrowSize * Math.cos(arrowAngle1)
-            val arrowY1 = indicatorY2 + arrowSize * Math.sin(arrowAngle1)
-            val arrowX2 = indicatorX2 + arrowSize * Math.cos(arrowAngle2)
-            val arrowY2 = indicatorY2 + arrowSize * Math.sin(arrowAngle2)
+            val arrowX1 = indicatorX2 + arrowSize * cos(arrowAngle1)
+            val arrowY1 = indicatorY2 + arrowSize * sin(arrowAngle1)
+            val arrowX2 = indicatorX2 + arrowSize * cos(arrowAngle2)
+            val arrowY2 = indicatorY2 + arrowSize * sin(arrowAngle2)
 
             // Arrow outline
-            g2d.stroke = java.awt.BasicStroke(2f)
+            g2d.stroke = BasicStroke(2f)
             g2d.color = Color.BLACK
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX1.toInt(), arrowY1.toInt())
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX2.toInt(), arrowY2.toInt())
 
             // Arrow fill
-            g2d.stroke = java.awt.BasicStroke(1f)
+            g2d.stroke = BasicStroke(1f)
             g2d.color = JBColor(Color(60, 60, 60), Color(200, 200, 200))
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX1.toInt(), arrowY1.toInt())
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX2.toInt(), arrowY2.toInt())
@@ -1137,14 +1101,14 @@ class PluginSettingsComponent {
 
             // Tick marks at 90° intervals
             g2d.color = JBColor(Color(150, 150, 150), Color(100, 100, 100))
-            g2d.stroke = java.awt.BasicStroke(1f)
+            g2d.stroke = BasicStroke(1f)
             for (tick in 0..3) {
                 val tickAngle = (tick * 90 - 90).toDouble()
                 val tickRad = Math.toRadians(tickAngle)
-                val x1 = centerX + radius * 1.05 * Math.cos(tickRad)
-                val y1 = centerY + radius * 1.05 * Math.sin(tickRad)
-                val x2 = centerX + radius * 1.15 * Math.cos(tickRad)
-                val y2 = centerY + radius * 1.15 * Math.sin(tickRad)
+                val x1 = centerX + radius * 1.05 * cos(tickRad)
+                val y1 = centerY + radius * 1.05 * sin(tickRad)
+                val x2 = centerX + radius * 1.15 * cos(tickRad)
+                val y2 = centerY + radius * 1.15 * sin(tickRad)
                 g2d.drawLine(x1.toInt(), y1.toInt(), x2.toInt(), y2.toInt())
             }
         }
@@ -1179,7 +1143,7 @@ class PluginSettingsComponent {
         symbolTree!!.isRootVisible = false
         symbolTree!!.showsRootHandles = true
         symbolTree!!.isOpaque = false
-        symbolTree!!.setCellRenderer(object : javax.swing.tree.DefaultTreeCellRenderer() {
+        symbolTree!!.cellRenderer = object : javax.swing.tree.DefaultTreeCellRenderer() {
             override fun getTreeCellRendererComponent(
                 tree: JTree,
                 value: Any,
@@ -1194,7 +1158,7 @@ class PluginSettingsComponent {
                 return if (userObject is JPanel) userObject
                 else super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus)
             }
-        })
+        }
 
         // Expand the default language group and all its categories
         if (symbolTree!!.rowCount > 0) symbolTree!!.expandRow(0)
@@ -1210,7 +1174,7 @@ class PluginSettingsComponent {
                 val panel = node.userObject as? JPanel ?: return
                 val checkbox = findCheckBox(panel) ?: return
                 val rowBounds = symbolTree!!.getRowBounds(row)
-                val checkboxBounds = checkbox.getBounds()
+                val checkboxBounds = checkbox.bounds
                 val clickX = e.x - rowBounds.x
                 val clickY = e.y - rowBounds.y
                 if (clickX in checkboxBounds.x..(checkboxBounds.x + checkboxBounds.width) &&
@@ -1245,7 +1209,7 @@ class PluginSettingsComponent {
                 val categoryKey = "${lang.languageId}/${category.id}"
                 val checkbox = categoryCheckBoxes[categoryKey] ?: continue
                 checkbox.addActionListener {
-                    PluginSettings.getInstance().getState()
+                    PluginSettings.getInstance().state
                         .setCategoryEnabled(lang.languageId, category.id, checkbox.isSelected)
                     refreshPreview()
                 }
@@ -1493,11 +1457,6 @@ class PluginSettingsComponent {
         return currentBackgroundStartColor
     }
 
-    @NotNull
-    fun getBackgroundEndColor(): Color {
-        return currentBackgroundEndColor
-    }
-
     fun isBackgroundEnabled(): Boolean {
         return enableBackground.isSelected
     }
@@ -1586,10 +1545,10 @@ internal class GradientEditor(
     private val trackHeight = 16
 
     init {
-        setPreferredSize(Dimension(200, 32))
-        setMaximumSize(Dimension(400, 32))
-        setMinimumSize(Dimension(200, 32))
-        setOpaque(false)
+        preferredSize = Dimension(200, 32)
+        maximumSize = Dimension(400, 32)
+        minimumSize = Dimension(200, 32)
+        isOpaque = false
 
         addMouseListener(object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) {
@@ -1719,7 +1678,7 @@ internal class GradientEditor(
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
 
         val trackY = (height - trackHeight) / 2
-        val trackRect = java.awt.Rectangle(0, trackY, width, trackHeight)
+        val trackRect = Rectangle(0, trackY, width, trackHeight)
 
         // Draw checkerboard background for transparency
         val tileSize = 4
@@ -1770,7 +1729,7 @@ internal class GradientEditor(
 
             // Handle border
             g2d.color = if (isSelected) Color.WHITE else JBColor(Color(180, 180, 180), Color(100, 100, 100))
-            g2d.stroke = if (isSelected) java.awt.BasicStroke(2f) else java.awt.BasicStroke(1f)
+            g2d.stroke = if (isSelected) BasicStroke(2f) else BasicStroke(1f)
             g2d.drawOval(handleX - handleRadius, handleCenterY - handleRadius, handleRadius * 2, handleRadius * 2)
 
             // Color indicator inside handle
@@ -1801,10 +1760,10 @@ internal class ColorSwatchPanel : JPanel() {
     var onClick: (() -> Unit)? = null
 
     init {
-        setPreferredSize(Dimension(32, 24))
-        setMaximumSize(Dimension(32, 24))
-        setMinimumSize(Dimension(32, 24))
-        setOpaque(true)
+        preferredSize = Dimension(32, 24)
+        maximumSize = Dimension(32, 24)
+        minimumSize = Dimension(32, 24)
+        isOpaque = true
         border = JBUI.Borders.customLine(JBColor(Color(180, 180, 180), Color(100, 100, 100)))
 
         addMouseListener(object : MouseAdapter() {

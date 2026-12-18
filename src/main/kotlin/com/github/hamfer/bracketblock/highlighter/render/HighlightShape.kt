@@ -87,10 +87,11 @@ data class HighlightShape(
             }
             boundaries[blockRects.size] = 1f
             // Source boundary y for each line edge: the viewport band at the same fraction.
-            fun sourceY(edge: Int): Float =
-                if (edge == 0) viewport.top
-                else if (edge == blockRects.size) viewport.bottom
-                else viewport.top + viewportHeight * boundaries[edge]
+            fun sourceY(edge: Int): Float = when (edge) {
+                0 -> viewport.top
+                blockRects.size -> viewport.bottom
+                else -> viewport.top + viewportHeight * boundaries[edge]
+            }
             fun lerpY(source: Float, target: Float): Float = snapPixel(source + (target - source) * p)
             return blockRects.mapIndexed { i, rect ->
                 HighlightRect(

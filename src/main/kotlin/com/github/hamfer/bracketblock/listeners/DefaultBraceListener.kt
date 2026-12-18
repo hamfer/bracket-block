@@ -2,7 +2,6 @@ package com.github.hamfer.bracketblock.listeners
 
 import com.github.hamfer.bracketblock.adapter.BraceMatchingUtilAdapter
 import com.github.hamfer.bracketblock.brace.BracePair
-import com.github.hamfer.bracketblock.brace.BraceTokenTypes
 import com.github.hamfer.bracketblock.highlighter.BracketBlockConstant
 import com.github.hamfer.bracketblock.highlighter.render.HighlightAnimator
 import com.github.hamfer.bracketblock.highlighter.render.HighlightRenderer
@@ -33,7 +32,7 @@ import java.awt.Font
  */
 open class DefaultBraceListener(
     protected val editor: Editor,
-    protected val psiFile: PsiFile?
+    private val psiFile: PsiFile?
 ) : BraceListener {
 
     override val symbolSettings: LanguageSymbolSettings get() = Companion.symbolSettings
@@ -86,7 +85,7 @@ open class DefaultBraceListener(
         )
     )
 
-    protected val pluginSettings: PluginSettings = PluginSettings.getInstance()
+    private val pluginSettings: PluginSettings = PluginSettings.getInstance()
     protected val highlighter = (editor as EditorEx).highlighter
 
     /**
@@ -96,7 +95,7 @@ open class DefaultBraceListener(
     internal var previewStateProvider: (() -> PluginSettingsState)? = null
 
     private fun currentState(): PluginSettingsState =
-        previewStateProvider?.invoke() ?: pluginSettings.getState()
+        previewStateProvider?.invoke() ?: pluginSettings.state
 
     /**
      * Whether literals of [categoryId] may span several lines. The fallback listener
@@ -168,7 +167,7 @@ open class DefaultBraceListener(
         if (editor.settings.isBlockCursor) {
             offset in leftOffset until rightOffset
         } else {
-            offset > leftOffset && offset < rightOffset
+            offset in (leftOffset + 1) until rightOffset
         }
 
     /**
@@ -229,7 +228,7 @@ open class DefaultBraceListener(
                     val leftText = fileText.subSequence(leftIterator.start, leftIterator.end).toString()
                     val rightIterator = highlighter.createIterator(rightOffset - 1)
                     val rightText = fileText.subSequence(rightIterator.start, rightIterator.end).toString()
-                    val pair = BracePair(leftType, rightType, leftText, rightText, leftOffset, rightOffset)
+                    val pair = BracePair(leftText, rightText, leftOffset, rightOffset)
                     if (passesHighlightFilters(pair)) {
                         candidates.add(pair)
                         break
@@ -272,7 +271,7 @@ open class DefaultBraceListener(
             '\u0000' -> "\"\"\""
             else -> "\""
         }
-        return BracePair(BraceTokenTypes.DOUBLE_QUOTE, BraceTokenTypes.DOUBLE_QUOTE, braceText, braceText, range.first, range.last + 1)
+        return BracePair(braceText, braceText, range.first, range.last + 1)
     }
 
     /**

@@ -22,7 +22,7 @@ class ExcludeIndentWhenBracesTrimmedTests : BasePlatformTestCase() {
     )
 
     fun testExcludeIndentWhenBracesTrimmed_Basic() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         val previousIndent = settings.excludeIndentWhenBracesTrimmed
         try {
@@ -61,7 +61,7 @@ class ExcludeIndentWhenBracesTrimmedTests : BasePlatformTestCase() {
     }
 
     fun testExcludeIndentWhenBracesTrimmed_MultipleBodyLines() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         val previousIndent = settings.excludeIndentWhenBracesTrimmed
         try {
@@ -88,7 +88,7 @@ class ExcludeIndentWhenBracesTrimmedTests : BasePlatformTestCase() {
     }
 
     fun testExcludeIndentWhenBracesTrimmed_BraceOnCodeLine() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         val previousIndent = settings.excludeIndentWhenBracesTrimmed
         try {
@@ -115,7 +115,7 @@ class ExcludeIndentWhenBracesTrimmedTests : BasePlatformTestCase() {
     }
 
     fun testExcludeIndentWhenBracesTrimmed_WithPrefixSuffix() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         val previousIndent = settings.excludeIndentWhenBracesTrimmed
         try {
@@ -142,7 +142,7 @@ class ExcludeIndentWhenBracesTrimmedTests : BasePlatformTestCase() {
     }
 
     fun testExcludeIndentWhenBracesTrimmed_SingleLine() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         val previousIndent = settings.excludeIndentWhenBracesTrimmed
         try {
@@ -175,7 +175,7 @@ class ExcludeIndentWhenBracesTrimmedTests : BasePlatformTestCase() {
     }
 
     fun testExcludeIndentWhenBracesTrimmed_Disabled_ShouldAlignToColumn0() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         val previousIndent = settings.excludeIndentWhenBracesTrimmed
         try {
@@ -205,7 +205,7 @@ class ExcludeIndentWhenBracesTrimmedTests : BasePlatformTestCase() {
     }
 
     fun testMinIndentX_Calculation() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previousExclude = settings.excludeBracesFromHighlight
         val previousIndent = settings.excludeIndentWhenBracesTrimmed
         try {

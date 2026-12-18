@@ -1,6 +1,5 @@
 package com.github.hamfer.bracketblock.settings
 
-import java.awt.Color
 import kotlin.math.roundToInt
 
 /**
@@ -24,9 +23,7 @@ data class LanguageSymbolSettings(
 data class GradientStop(
     var position: Float = 0.0f, // 0.0 to 1.0
     var color: Int = 0 // ARGB
-) {
-    constructor(position: Float, color: Color) : this(position, (color.alpha shl 24) or (color.red shl 16) or (color.green shl 8) or color.blue)
-}
+)
 
 enum class BackgroundMode {
     GRADIENT, SOLID
@@ -90,11 +87,11 @@ data class PluginSettingsState(
     // Border solid mode default
     var solidBorderColor: Int = 0xFFFFFFFF.toInt(), // White, fully opaque
     // Background solid mode defaults
-    var solidBackgroundColor: Int = 0x10FFFFFF.toInt(),
+    var solidBackgroundColor: Int = 0x10FFFFFF,
     // Background gradient mode defaults - using stops instead of start/end
     var gradientStops: MutableList<GradientStop> = mutableListOf(
-        GradientStop(0.0f, 0x20FFFFFF.toInt()), // White 12.5% at start
-        GradientStop(1.0f, 0x05FFFFFF.toInt())  // White 2% at end
+        GradientStop(0.0f, 0x20FFFFFF), // White 12.5% at start
+        GradientStop(1.0f, 0x05FFFFFF)  // White 2% at end
     ),
     var backgroundMode: BackgroundMode = BackgroundMode.SOLID,
     var gradientAngle: Int = 90, // 0=vertical (end at top), 90=horizontal (end at right), 180=vertical (end at bottom), 270=horizontal (end at left)
@@ -114,8 +111,8 @@ data class PluginSettingsState(
     // Persist one enabled flag per symbol category: languageId -> categoryId -> enabled
     var languageSymbolsEnabled: MutableMap<String, MutableMap<String, Boolean>> = mutableMapOf()
 ) {
-    // Backward compatibility properties for backgroundColor/backgroundEndColor
-    // These delegate to solidBackgroundColor/first-last gradientStops
+    // Backward compatibility property for backgroundColor
+    // Delegates to solidBackgroundColor/first gradient stop
     var backgroundColor: Int
         get() = when (backgroundMode) {
             BackgroundMode.SOLID -> solidBackgroundColor
@@ -129,14 +126,6 @@ data class PluginSettingsState(
                         gradientStops[0] = gradientStops[0].copy(color = value)
                     }
                 }
-            }
-        }
-
-    var backgroundEndColor: Int
-        get() = gradientStops.lastOrNull()?.color ?: 0
-        set(value) {
-            if (gradientStops.isNotEmpty()) {
-                gradientStops[gradientStops.lastIndex] = gradientStops.last().copy(color = value)
             }
         }
 
@@ -189,8 +178,8 @@ data class PluginSettingsState(
     }
 
     companion object {
-        const val MIN_ANIMATION_SPEED_SCALE = 0.1f
-        const val MAX_ANIMATION_SPEED_SCALE = 3f
+        private const val MIN_ANIMATION_SPEED_SCALE = 0.1f
+        private const val MAX_ANIMATION_SPEED_SCALE = 3f
 
         /** Slider positions per 1x, i.e. one step per 0.1x. */
         const val ANIMATION_SPEED_STEPS_PER_UNIT = 10

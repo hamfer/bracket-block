@@ -22,9 +22,8 @@ class PluginSettingsConfigurable : Configurable, Configurable.NoScroll {
 
     override fun isModified(): Boolean {
         val instance = PluginSettings.getInstance()
-        val state = instance.getState()
-        val component = pluginSettingsComponent
-        if (component == null) return false
+        val state = instance.state
+        val component = pluginSettingsComponent ?: return false
 
         val borderColorChanged =
             component.getBorderMode() == BorderMode.SOLID &&
@@ -78,7 +77,7 @@ class PluginSettingsConfigurable : Configurable, Configurable.NoScroll {
 
     override fun apply() {
         val instance = PluginSettings.getInstance()
-        val state = instance.getState()
+        val state = instance.state
         val component = pluginSettingsComponent!!
         // Set the mode first: which colour field an edit belongs to depends on it.
         state.borderMode = component.getBorderMode()
@@ -128,28 +127,28 @@ class PluginSettingsConfigurable : Configurable, Configurable.NoScroll {
 
     override fun reset() {
         val instance = PluginSettings.getInstance()
-        val state = instance.getState()
+        val state = instance.state
         val component = pluginSettingsComponent!!
-        component.enableBackground?.isSelected = state.enableBackground
+        component.enableBackground.isSelected = state.enableBackground
         component.enableBorder.isSelected = state.enableBorder
         component.enableAnimation.isSelected = state.enableAnimation
         component.setAnimationSpeedScale(state.animationSpeedScale)
         component.setAnimationCurve(state.animationCurve)
-        component.borderStyleCombo.setSelectedItem(state.borderStyle)
+        component.borderStyleCombo.selectedItem = state.borderStyle
         component.borderWidthField?.text = formatNumber(state.borderWidth)
         component.cornerArcField?.text = formatNumber(state.cornerArc)
         component.borderDashGapField?.text = formatNumber(state.borderDashGap)
         component.borderDotGapField?.text = formatNumber(state.borderDotGap)
-        component.backgroundModeCombo.setSelectedItem(state.backgroundMode)
-        component.borderModeCombo.setSelectedItem(state.borderMode)
+        component.backgroundModeCombo.selectedItem = state.backgroundMode
+        component.borderModeCombo.selectedItem = state.borderMode
         // The swatches live in the component, not in the state, so point them at the
         // stored colour for the mode that is now selected.
         component.setBackgroundStartColor(instance.getBackgroundColor())
         component.setBorderColor(instance.getBorderColor())
         component.anglePicker?.setAngle(state.gradientAngle)
         component.borderAnglePicker?.setAngle(state.borderGradientAngle)
-        component.excludeBracesFromHighlight?.isSelected = state.excludeBracesFromHighlight
-        component.excludeIndentWhenBracesTrimmed?.isSelected = state.excludeIndentWhenBracesTrimmed
+        component.excludeBracesFromHighlight.isSelected = state.excludeBracesFromHighlight
+        component.excludeIndentWhenBracesTrimmed.isSelected = state.excludeIndentWhenBracesTrimmed
         component.onlyMultilineHighlight.isSelected = state.onlyMultilineHighlight
         component.removeHighlightWhenEmpty.isSelected = state.removeHighlightWhenEmpty
 

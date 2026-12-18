@@ -72,7 +72,6 @@ object HighlightGeometryCalculator {
         val excludeEndDelimiter: Boolean = false
     ) {
         val wasStartLineTrimmed get() = trimStartLine
-        val wasEndLineTrimmed get() = trimEndLine
     }
 
     private data class Offsets(val start: Int, val end: Int)
@@ -105,18 +104,18 @@ object HighlightGeometryCalculator {
             openingRest
         }
 
-        val trimStart = mayTrim && trimBraceOnlyLines && openingRest?.isBlank() == true
-        val trimEnd = mayTrim && trimBraceOnlyLines && closingRest?.isBlank() == true
+        val trimStart = mayTrim && trimBraceOnlyLines && openingRest.isBlank()
+        val trimEnd = mayTrim && trimBraceOnlyLines && closingRest.isBlank()
 
         // For single-line, always exclude both delimiters when excludeBraceChars is enabled
         // For multi-line, only exclude delimiters on lines that aren't trimmed and have content
         val excludeStartDelimiter = if (mayTrim) {
-            !trimStart && excludeBraceChars && openingRest?.isNotBlank() == true
+            !trimStart && excludeBraceChars && openingRest.isNotBlank()
         } else {
             excludeBraceChars
         }
         val excludeEndDelimiter = if (mayTrim) {
-            !trimEnd && excludeBraceChars && closingRest?.isNotBlank() == true
+            !trimEnd && excludeBraceChars && closingRest.isNotBlank()
         } else {
             excludeBraceChars
         }
@@ -147,7 +146,7 @@ object HighlightGeometryCalculator {
             trimming.trimStartLine -> document.getLineStartOffset(startLine)
             else -> start
         }
-        var adjustedEnd = when {
+        val adjustedEnd = when {
             trimming.excludeEndDelimiter -> closingBraceStartOffset
             trimming.trimEndLine -> document.getLineEndOffset(endLine)
             else -> end
@@ -171,7 +170,7 @@ object HighlightGeometryCalculator {
         if (effectiveEndOffset <= closingDelimiterEnd) return endX
         val line = document.getLineNumber(closingBraceStartOffset.coerceIn(0, document.textLength))
         val lineEnd = document.getLineEndOffset(line)
-        return if (closingDelimiterEnd < lineEnd && !document.immutableCharSequence.subSequence(closingDelimiterEnd, lineEnd).isBlank())
+        return if (closingDelimiterEnd < lineEnd && document.immutableCharSequence.subSequence(closingDelimiterEnd, lineEnd).isNotBlank())
             xAt(editor, lineEnd)
         else
             endX

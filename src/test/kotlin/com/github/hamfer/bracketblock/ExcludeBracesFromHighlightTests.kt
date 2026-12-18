@@ -22,7 +22,7 @@ class ExcludeBracesFromHighlightTests : BasePlatformTestCase() {
     )
 
     fun testExcludeBraceOnlyLines_BraceExclusionEnabled() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previous = settings.excludeBracesFromHighlight
         try {
             settings.excludeBracesFromHighlight = true
@@ -88,7 +88,7 @@ class ExcludeBracesFromHighlightTests : BasePlatformTestCase() {
     }
 
     fun testExcludeBraceOnlyLines_BraceExclusionDisabled() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previous = settings.excludeBracesFromHighlight
         try {
             settings.excludeBracesFromHighlight = false
@@ -145,7 +145,7 @@ class ExcludeBracesFromHighlightTests : BasePlatformTestCase() {
     }
 
     fun testExcludeBraceChars_OnlyExcludesBracesNotEntireLine() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previous = settings.excludeBracesFromHighlight
         try {
             settings.excludeBracesFromHighlight = true
@@ -176,7 +176,7 @@ class ExcludeBracesFromHighlightTests : BasePlatformTestCase() {
     }
 
     fun testExcludeBraceChars_WithIndentExclusion() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previous = settings.excludeBracesFromHighlight
         try {
             settings.excludeBracesFromHighlight = true
@@ -210,7 +210,7 @@ class ExcludeBracesFromHighlightTests : BasePlatformTestCase() {
     }
 
     fun testMaxRightX_ExtendsToLongestLine() {
-        val settings = PluginSettings.getInstance().getState()
+        val settings = PluginSettings.getInstance().state
         val previous = settings.excludeBracesFromHighlight
         try {
             settings.excludeBracesFromHighlight = true

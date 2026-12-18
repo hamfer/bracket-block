@@ -39,7 +39,6 @@ import javax.swing.Box
 import javax.swing.BoxLayout
 import javax.swing.JComponent
 import javax.swing.JPanel
-import javax.swing.JScrollPane
 import javax.swing.ScrollPaneConstants
 
 /** One sample shown in the settings code preview. */
@@ -106,7 +105,7 @@ class SettingsCodePreview(
     }
 
     /** File name of the sample currently shown. */
-    fun getCurrentSample(): PreviewSample? = languageCombo.selectedItem as? PreviewSample
+    private fun getCurrentSample(): PreviewSample? = languageCombo.selectedItem as? PreviewSample
 
     init {
         panel.border = JBUI.Borders.compound(
@@ -292,7 +291,7 @@ class SettingsCodePreview(
      * (instead of every character) skips braces that live inside comments.
      */
     private fun findInitialCaretOffset(l: BraceListener, text: CharSequence): Int {
-        for (i in 0 until text.length) {
+        for (i in text.indices) {
             if (text[i] == '{' || text[i] == '(' || text[i] == '[' || text[i] == '<') {
                 val offset = (i + 1).coerceAtMost(text.length)
                 if (l.findClosestBracePair(offset) != null) return offset

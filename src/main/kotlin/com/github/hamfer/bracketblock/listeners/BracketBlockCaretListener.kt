@@ -17,7 +17,6 @@ import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.editor.markup.RangeHighlighter
 import java.awt.Graphics
 import java.awt.Graphics2D
-import java.awt.Rectangle
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -43,20 +42,17 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
      */
     private var ghostHighlighter: RangeHighlighter? = null
 
-    private val ghostRenderer = object : CustomHighlighterRenderer {
-        override fun paint(editor: Editor, highlighter: RangeHighlighter, g: Graphics) {
-            paintGhost(editor, g, Rectangle())
-        }
+    private val ghostRenderer = CustomHighlighterRenderer { editor, _, g ->
+        paintGhost(editor, g)
     }
 
     /** Renderer of the block that left, so the fade-out uses the same colours and border. */
     private var ghostRendererSource: HighlightRenderer? = null
 
-    private fun paintGhost(editor: Editor, g: Graphics, @Suppress("UNUSED_PARAMETER") r: Rectangle) {
+    private fun paintGhost(editor: Editor, g: Graphics) {
         if (disposed || editor.isDisposed) return
         val animator = HighlightAnimator.forEditor(editor)
-        val shape = animator.ghostShape()
-        if (shape == null) return
+        val shape = animator.ghostShape() ?: return
         // Fade finished between the last tick and this repaint: clear the marker. The
         // animator itself also ends the fade on its next tick.
         if (shape.alpha <= 0f) {

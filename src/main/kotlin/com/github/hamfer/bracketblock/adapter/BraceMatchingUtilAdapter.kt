@@ -30,7 +30,7 @@ object BraceMatchingUtilAdapter {
     /**
      * Check if the file's language supports triple-quote multi-line strings.
      */
-    fun supportsTripleQuotes(fileType: FileType?): Boolean {
+    private fun supportsTripleQuotes(fileType: FileType?): Boolean {
         if (fileType !is LanguageFileType) return false
         val languageId = fileType.language.id
         return TRIPLE_QUOTE_LANGUAGES.any { languageId.contains(it, ignoreCase = true) }
@@ -39,7 +39,7 @@ object BraceMatchingUtilAdapter {
     /**
      * Check if the file's language supports backtick template strings.
      */
-    fun supportsBackticks(fileType: FileType?): Boolean {
+    private fun supportsBackticks(fileType: FileType?): Boolean {
         if (fileType !is LanguageFileType) return false
         val languageId = fileType.language.id
         return BACKTICK_LANGUAGES.any { languageId.contains(it, ignoreCase = true) }
@@ -87,7 +87,7 @@ object BraceMatchingUtilAdapter {
             val marker = if (quote == '"' && tokenText.length >= 3 &&
                 tokenText[0] == '"' && tokenText[1] == '"' && tokenText[2] == '"'
             ) '\u0000' else quote
-            return Pair(marker, tokenStart..(tokenEnd - 1))
+            return Pair(marker, tokenStart..<tokenEnd)
         }
 
         // Split-quote lexers (Kotlin): quotes and content are separate tokens.
@@ -282,7 +282,7 @@ object BraceMatchingUtilAdapter {
         while (!iterator.atEnd()) {
             val tokenType: IElementType = iterator.tokenType
             val isLeft = isLBraceToken(iterator, fileText!!, fileType!!)
-            val isRight = isRBraceToken(iterator, fileText!!, fileType!!)
+            val isRight = isRBraceToken(iterator, fileText, fileType)
             // Only process tokens of the target brace types
             if (isLeft && tokenType === lparenTokenType) {
                 if (!isBlockCaret && initOffset == iterator.start) {
@@ -291,7 +291,7 @@ object BraceMatchingUtilAdapter {
                 }
                 if (braceStack.isNotEmpty()) {
                     val topToken: IElementType = braceStack.pop()
-                    if (!isPairBraces(tokenType, topToken, fileType!!)) {
+                    if (!isPairBraces(tokenType, topToken, fileType)) {
                         break // unmatched braces
                     }
                     if (braceStack.isEmpty() && topToken === rparenTokenType) {
@@ -331,12 +331,12 @@ object BraceMatchingUtilAdapter {
         while (!iterator.atEnd()) {
             val tokenType: IElementType = iterator.tokenType
             val isLeft = isLBraceToken(iterator, fileText!!, fileType!!)
-            val isRight = isRBraceToken(iterator, fileText!!, fileType!!)
+            val isRight = isRBraceToken(iterator, fileText, fileType)
             // Only process tokens of the target brace types
             if (isRight && tokenType === rparenTokenType) {
                 if (braceStack.isNotEmpty()) {
                     val topToken: IElementType = braceStack.pop()
-                    if (!isPairBraces(tokenType, topToken, fileType!!)) {
+                    if (!isPairBraces(tokenType, topToken, fileType)) {
                         break // unmatched braces
                     }
                     if (braceStack.isEmpty() && topToken === lparenTokenType) {
