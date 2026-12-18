@@ -17,6 +17,9 @@ import com.intellij.openapi.editor.event.CaretListener
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.editor.ex.EditorEx
+import com.intellij.openapi.editor.markup.CustomHighlighterRenderer
+import com.intellij.openapi.editor.markup.HighlighterLayer
+import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.editor.markup.RangeHighlighter
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.fileTypes.FileTypeManager
@@ -34,6 +37,8 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.Dimension
+import java.awt.Graphics
+import java.awt.Graphics2D
 import java.nio.charset.StandardCharsets
 import javax.swing.Box
 import javax.swing.BoxLayout
@@ -94,6 +99,9 @@ class SettingsCodePreview(
     private var currentHighlighter: RangeHighlighter? = null
     private var caretListener: CaretListener? = null
     private var documentListener: DocumentListener? = null
+    private var ghostHighlighter: RangeHighlighter? = null
+    private var ghostRendererSource: HighlightRenderer? = null
+    private val ghostRenderer = CustomHighlighterRenderer { ed, _, g -> paintGhost(ed, g) }
     private var disposed = false
 
     val component: JComponent get() = panel
@@ -154,6 +162,7 @@ class SettingsCodePreview(
         val ed = editor ?: return
         if (disposed || ed.isDisposed) return
         HighlightAnimator.forEditor(ed).reset()
+        removeGhostHighlighter()
         highlight(snap = true)
         ed.contentComponent.repaint()
     }
@@ -248,6 +257,7 @@ class SettingsCodePreview(
     private fun releaseEditor() {
         val ed = editor ?: return
         clearHighlighter(ed)
+        removeGhostHighlighter()
         caretListener?.let { runCatching { ed.caretModel.removeCaretListener(it) } }
         documentListener?.let { runCatching { ed.document.removeDocumentListener(it) } }
         runCatching { HighlightAnimator.forget(ed) }
@@ -266,9 +276,26 @@ class SettingsCodePreview(
     private fun highlight(snap: Boolean = false) {
         val ed = editor ?: return
         if (ed.isDisposed) return
+        val previous = currentHighlighter
+        val previousRenderer = previous?.customRenderer as? HighlightRenderer
         clearHighlighter(ed)
+        val animator = HighlightAnimator.forEditor(ed)
         val l = listener ?: return
-        val pair = l.findClosestBracePair(ed.caretModel.offset) ?: return
+        val pair = l.findClosestBracePair(ed.caretModel.offset)
+        if (pair == null) {
+            if (snap) {
+                animator.reset()
+                removeGhostHighlighter()
+            } else if (previous != null && previousRenderer != null) {
+                // The caret left all blocks: fade the old highlight out.
+                ghostRendererSource = previousRenderer
+                startEmptyTransition(ed)
+            } else if (previous != null) {
+                animator.reset()
+                removeGhostHighlighter()
+            }
+            return
+        }
         val highlighter = l.highlight(pair) ?: return
         currentHighlighter = highlighter
         if (snap) {
@@ -276,14 +303,82 @@ class SettingsCodePreview(
             val start = highlighter.startOffset.coerceIn(0, ed.document.textLength)
             val end = highlighter.endOffset.coerceIn(start, ed.document.textLength)
             val rects = HighlightRenderer.targetRects(ed, start, end, state)
-            HighlightAnimator.forEditor(ed).snapTo(start to end, rects)
+            animator.snapTo(start to end, rects)
+            removeGhostHighlighter()
+            ed.contentComponent.repaint()
+            ed.component.repaint()
+            return
         }
+        // A new block replaces any fading ghost; prepare() already ran inside
+        // l.highlight() and turns a running fade into an entrance or a glide.
+        if (!animator.isGhosting) removeGhostHighlighter()
+        ed.contentComponent.repaint()
+        ed.component.repaint()
     }
 
     private fun clearHighlighter(ed: Editor) {
         val highlighter = currentHighlighter ?: return
         currentHighlighter = null
         runCatching { ed.markupModel.removeHighlighter(highlighter) }
+    }
+
+    private fun startEmptyTransition(ed: Editor) {
+        val state = stateProvider()
+        val animator = HighlightAnimator.forEditor(ed)
+        animator.presentEmpty(
+            enabled = state.enableAnimation,
+            speedScale = state.animationSpeedScale,
+            curve = state.animationCurve,
+            onEnd = { removeGhostHighlighter() }
+        )
+        if (animator.isGhosting) {
+            ensureGhostHighlighter(ed)
+            ed.contentComponent.repaint()
+            ed.component.repaint()
+        } else {
+            removeGhostHighlighter()
+        }
+    }
+
+    private fun paintGhost(ed: Editor, g: Graphics) {
+        if (disposed || ed.isDisposed) return
+        val shape = HighlightAnimator.forEditor(ed).ghostShape() ?: return
+        if (shape.alpha <= 0f) {
+            removeGhostHighlighter()
+            return
+        }
+        val renderer = ghostRendererSource ?: HighlightRenderer.fromState(stateProvider())
+            .also { ghostRendererSource = it }
+        val g2 = g.create() as Graphics2D
+        try {
+            renderer.paintShape(g2, shape)
+        } finally {
+            g2.dispose()
+        }
+    }
+
+    private fun ensureGhostHighlighter(ed: Editor) {
+        if (ghostHighlighter != null || disposed || ed.isDisposed) return
+        if (ed.document.textLength <= 0) return
+        val highlighter = ed.markupModel.addRangeHighlighter(
+            0,
+            ed.document.textLength,
+            HighlighterLayer.LAST,
+            null,
+            HighlighterTargetArea.EXACT_RANGE
+        )
+        highlighter.customRenderer = ghostRenderer
+        ghostHighlighter = highlighter
+    }
+
+    private fun removeGhostHighlighter() {
+        val highlighter = ghostHighlighter ?: return
+        ghostHighlighter = null
+        ghostRendererSource = null
+        val ed = editor
+        if (ed != null && !ed.isDisposed) {
+            runCatching { ed.markupModel.removeHighlighter(highlighter) }
+        }
     }
 
     /**

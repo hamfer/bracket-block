@@ -1,5 +1,6 @@
 package com.github.hamfer.bracketblock
 
+import com.github.hamfer.bracketblock.highlighter.render.HighlightAnimator
 import com.github.hamfer.bracketblock.settings.PluginSettings
 import com.github.hamfer.bracketblock.settings.PluginSettingsConfigurable
 import com.github.hamfer.bracketblock.settings.PreviewSample
@@ -92,6 +93,39 @@ class SettingsCodePreviewTests : BasePlatformTestCase() {
         } finally {
             configurable.disposeUIResources()
             PluginSettings.getInstance().loadState(previous)
+        }
+    }
+
+    fun testPreviewAnimatesToAndFromEmpty() {
+        val configurable = PluginSettingsConfigurable()
+        try {
+            configurable.createComponent()
+            val component = configurable.pluginSettingsComponent!!
+            component.enableAnimation.isSelected = true
+            val editor = component.preview.getEditor()!!
+            val text = "(first) middle"
+            setText(editor.document, text)
+            UIUtil.dispatchAllInvocationEvents()
+
+            val animator = HighlightAnimator.forEditor(editor)
+            editor.caretModel.moveToOffset(text.indexOf("first"))
+            UIUtil.dispatchAllInvocationEvents()
+            assertFalse("caret inside a block does not fade", animator.isGhosting)
+
+            editor.caretModel.moveToOffset(text.indexOf("middle"))
+            UIUtil.dispatchAllInvocationEvents()
+            assertTrue("leaving the block starts a fade-out", animator.isGhosting)
+            assertTrue(
+                "preview hosts a ghost marker while fading",
+                editor.markupModel.allHighlighters.isNotEmpty()
+            )
+
+            editor.caretModel.moveToOffset(text.indexOf("first"))
+            UIUtil.dispatchAllInvocationEvents()
+            assertFalse("returning to the block ends the fade-out", animator.isGhosting)
+            assertTrue("returning to the block animates in", animator.isAnimating)
+        } finally {
+            configurable.disposeUIResources()
         }
     }
 
