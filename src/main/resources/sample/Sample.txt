@@ -1,0 +1,20 @@
+Bracket Block - Default (no language) sample.
+
+The default listener is used for files without a language-specific listener.
+It recognizes these symbol categories:
+
+Parenthesis ( )
+Square Bracket [ ]
+Curly Brace { }
+Angle Bracket < >
+Single Quote 'single quoted literal'
+Double Quote "double quoted literal"
+
+Nested example: { [ ( < > ) ] }
+
+Quoted literals must stay on one line:
+'open on this line and closes here'
+"open on this line and closes here"
+
+A quote without a closing quote on the same line is not highlighted:
+' this line has no closing quote

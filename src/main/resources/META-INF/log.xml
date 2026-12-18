@@ -1,0 +1,8 @@
+<!-- Logging configuration for Bracket Block plugin -->
+<configuration>
+    <category name="com.github.hamfer.bracketblock.listeners.BracketBlockCaretListener">
+        <priority value="INFO"/>
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </category>
+</configuration>
