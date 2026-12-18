@@ -96,7 +96,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Development Notes
 
 - IntelliJ Platform Gradle Plugin 2.5.0 with version catalog (`gradle/libs.versions.toml`)
-- Platform version: `2025.1.1` (`IC`), since build `223` (see `gradle.properties`)
+- Platform version: `2025.1.1` (`IC`), since build `231` (see `gradle.properties`)
 - Kotlin 2.1.20, JVM 17, Gradle 8.13
 - Configuration cache and build cache enabled in `gradle.properties`
 - Tests run headless in the IntelliJ test sandbox
