@@ -96,6 +96,10 @@ Open <kbd>Settings/Preferences</kbd>, search for **Bracket Block**, and configur
 
 See [`CLAUDE.md`](CLAUDE.md) for architecture details and rendering/animation internals.
 
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
 ---
 
 Plugin based on the [IntelliJ Platform Plugin Template][template].
