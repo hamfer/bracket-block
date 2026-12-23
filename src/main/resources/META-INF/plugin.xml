@@ -5,11 +5,18 @@
     <vendor>Ilham Ferdian Rudianata</vendor>
 
     <depends>com.intellij.modules.platform</depends>
+    <depends optional="true">com.intellij.database</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <editorFactoryListener
                 implementation="com.github.hamfer.bracketblock.listeners.BracketBlockEditorFactoryListener"/>
         <applicationConfigurable instance="com.github.hamfer.bracketblock.settings.PluginSettingsConfigurable" displayName="Bracket Block"/>
         <applicationService serviceImplementation="com.github.hamfer.bracketblock.settings.PluginSettings"/>
+        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
     </extensions>
+
+    <applicationListeners>
+        <listener class="com.github.hamfer.bracketblock.BracketBlockDynamicPluginListener"
+                  topic="com.intellij.ide.plugins.DynamicPluginListener"/>
+    </applicationListeners>
 </idea-plugin>

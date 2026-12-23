@@ -1,11 +1,12 @@
 package com.github.hamfer.bracketblock.settings
 
+import com.github.hamfer.bracketblock.brace.bracketCategoryId
 import com.github.hamfer.bracketblock.highlighter.render.HighlightAnimator
 import com.github.hamfer.bracketblock.highlighter.render.HighlightRenderer
 import com.github.hamfer.bracketblock.listeners.BraceListener
 import com.github.hamfer.bracketblock.listeners.BraceListenerFactory
-import com.github.hamfer.bracketblock.listeners.BracketBlockEditorFactoryListener
-import com.github.hamfer.bracketblock.listeners.DefaultBraceListener
+import com.github.hamfer.bracketblock.listeners.PREVIEW_DOCUMENT_KEY
+import com.github.hamfer.bracketblock.listeners.StrategyBraceListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
@@ -60,12 +61,41 @@ data class PreviewSample(
             PreviewSample("Kotlin", "Sample.kt", setOf("kotlin")),
             PreviewSample("JavaScript", "Sample.js", setOf("javascript")),
             PreviewSample("TypeScript", "Sample.ts", setOf("typescript")),
+            PreviewSample("HTML", "Sample.html", setOf("html", "xhtml")),
+            PreviewSample("Vue", "Sample.vue", setOf("vue", "vuejs", "vue.js")),
+            PreviewSample("XML", "Sample.xml", setOf("xml")),
+            PreviewSample("JSON", "Sample.json", setOf("json")),
+            PreviewSample("Yaml", "Sample.yaml", setOf("yaml", "yml")),
+            PreviewSample("TOML", "Sample.toml", setOf("toml")),
+            PreviewSample("Python", "Sample.py", setOf("python")),
+            PreviewSample("React", "Sample.jsx", setOf("react", "jsx", "tsx", "javascript", "typescript")),
+            PreviewSample("PHP", "Sample.php", setOf("php")),
+            PreviewSample("SQL", "Sample.sql", setOf("sql")),
+            PreviewSample("C", "Sample.c", setOf("c")),
+            PreviewSample("C++", "Sample.cpp", setOf("cpp", "c++")),
+            PreviewSample("C#", "Sample.cs", setOf("csharp", "C#")),
+            PreviewSample("Rust", "Sample.rs", setOf("rust")),
+            PreviewSample("Ruby", "Sample.rb", setOf("ruby")),
+            PreviewSample("Scala", "Sample.scala", setOf("scala")),
+            PreviewSample("CSS", "Sample.css", setOf("css")),
+            PreviewSample("Go", "Sample.go", setOf("go")),
+            PreviewSample("Groovy", "Sample.groovy", setOf("groovy")),
+            PreviewSample("Markdown", "Sample.md", setOf("markdown", "md")),
             PreviewSample("Plain Text", "Sample.txt")
         )
 
         /** Samples whose language plugin is installed; plain text is always available. */
         val installed: List<PreviewSample>
             get() = ALL.filter { it.languageIds.isEmpty() || BraceListenerFactory.isInstalled(it.languageIds) }
+
+        /** Fixed sample for a language settings tab. */
+        fun forLanguage(languageId: String): PreviewSample = when (languageId) {
+            "default" -> ALL.first { it.fileName == "Sample.txt" }
+            "javascript_typescript" -> ALL.first { it.fileName == "Sample.js" }
+            "html" -> ALL.first { it.fileName == "Sample.html" }
+            "vue" -> ALL.first { it.fileName == "Sample.vue" }
+            else -> ALL.firstOrNull { languageId in it.languageIds } ?: ALL.last()
+        }
     }
 }
 
@@ -78,18 +108,14 @@ data class PreviewSample(
  * control changes before Apply is pressed.
  */
 class SettingsCodePreview(
-    private val stateProvider: () -> PluginSettingsState
+    private val stateProvider: () -> PluginSettingsState,
+    private val sample: PreviewSample? = null
 ) : Disposable {
 
     val languageCombo = ComboBox(PreviewSample.installed.toTypedArray())
 
     private val editorContainer = JPanel(BorderLayout())
     private val panel: JPanel = object : JPanel(BorderLayout()) {
-        override fun addNotify() {
-            super.addNotify()
-            ensureEditor()
-        }
-
         // Never let the preview force the settings dialog to grow or scroll.
         override fun getMinimumSize(): Dimension = Dimension(0, 0)
     }
@@ -112,34 +138,42 @@ class SettingsCodePreview(
         return editor
     }
 
-    /** File name of the sample currently shown. */
-    private fun getCurrentSample(): PreviewSample? = languageCombo.selectedItem as? PreviewSample
+    /** Sample for this preview; fixed for language tabs, combo-driven otherwise. */
+    private fun getCurrentSample(): PreviewSample? =
+        sample ?: (languageCombo.selectedItem as? PreviewSample)
 
     init {
         panel.border = JBUI.Borders.compound(
             JBUI.Borders.customLine(JBColor.border(), 0, 1, 0, 0),
-            JBUI.Borders.empty(0)
+            JBUI.Borders.empty()
         )
         editorContainer.preferredSize = Dimension(JBUI.scale(520), JBUI.scale(560))
         editorContainer.minimumSize = Dimension(0, 0)
 
         val topBar = JPanel().apply {
             layout = BoxLayout(this, BoxLayout.X_AXIS)
-            border = JBUI.Borders.empty(6, 8, 6, 8)
+            border = JBUI.Borders.empty(6, 8)
         }
         languageCombo.maximumSize = Dimension(JBUI.scale(180), JBUI.scale(28))
         languageCombo.preferredSize = Dimension(JBUI.scale(180), JBUI.scale(28))
         languageCombo.minimumSize = Dimension(JBUI.scale(120), JBUI.scale(28))
-        topBar.add(JBLabel("Sample language:"))
-        topBar.add(Box.createHorizontalStrut(JBUI.scale(8)))
-        topBar.add(languageCombo)
-        topBar.add(Box.createHorizontalGlue())
+        if (sample != null) {
+            topBar.add(JBLabel("Preview — ${sample.displayName}"))
+            topBar.add(Box.createHorizontalStrut(JBUI.scale(8)))
+            topBar.add(JBLabel("Edit the sample to test highlighting; changes are not saved."))
+            topBar.add(Box.createHorizontalGlue())
+        } else {
+            topBar.add(JBLabel("Sample language:"))
+            topBar.add(Box.createHorizontalStrut(JBUI.scale(8)))
+            topBar.add(languageCombo)
+            topBar.add(Box.createHorizontalGlue())
+        }
 
         panel.add(topBar, BorderLayout.NORTH)
         panel.add(editorContainer, BorderLayout.CENTER)
 
         languageCombo.addActionListener {
-            if (disposed || editor == null) return@addActionListener
+            if (disposed || editor == null || sample != null) return@addActionListener
             (languageCombo.selectedItem as? PreviewSample)?.let { openSample(it) }
         }
         languageCombo.selectedIndex = 0
@@ -191,7 +225,7 @@ class SettingsCodePreview(
             }
         }
         val doc = document ?: EditorFactory.getInstance().createDocument(text)
-        doc.putUserData(BracketBlockEditorFactoryListener.PREVIEW_DOCUMENT_KEY, true)
+        doc.putUserData(PREVIEW_DOCUMENT_KEY, true)
 
         val ed = try {
             if (project != null) {
@@ -205,7 +239,7 @@ class SettingsCodePreview(
         configureEditor(ed)
 
         val createdListener = BraceListenerFactory.createListener(ed, psi)
-        (createdListener as? DefaultBraceListener)?.previewStateProvider = stateProvider
+        (createdListener as? StrategyBraceListener)?.previewStateProvider = stateProvider
 
         val caret = object : CaretListener {
             override fun caretPositionChanged(event: CaretEvent) {
@@ -302,7 +336,7 @@ class SettingsCodePreview(
             val state = stateProvider()
             val start = highlighter.startOffset.coerceIn(0, ed.document.textLength)
             val end = highlighter.endOffset.coerceIn(start, ed.document.textLength)
-            val rects = HighlightRenderer.targetRects(ed, start, end, state)
+            val rects = HighlightRenderer.targetRects(ed, start, end, state, highlighter.bracketCategoryId)
             animator.snapTo(start to end, rects)
             removeGhostHighlighter()
             ed.contentComponent.repaint()

@@ -4,9 +4,9 @@ import com.github.hamfer.bracketblock.adapter.BraceMatchingUtilAdapter
 import com.github.hamfer.bracketblock.highlighter.BracketBlockHighlighter
 import com.github.hamfer.bracketblock.listeners.BraceListenerFactory
 import com.github.hamfer.bracketblock.listeners.DefaultBraceListener
-import com.github.hamfer.bracketblock.listeners.JavaBraceListener
-import com.github.hamfer.bracketblock.listeners.JavaScriptTypeScriptBraceListener
-import com.github.hamfer.bracketblock.listeners.KotlinBraceListener
+import com.github.hamfer.bracketblock.listeners.lang.JavaBraceListener
+import com.github.hamfer.bracketblock.listeners.lang.JavaScriptTypeScriptBraceListener
+import com.github.hamfer.bracketblock.listeners.lang.KotlinBraceListener
 import com.github.hamfer.bracketblock.settings.PluginSettings
 import com.github.hamfer.bracketblock.settings.PluginSettingsState
 import com.intellij.openapi.editor.ex.EditorEx
@@ -19,7 +19,7 @@ class LanguageListenerSettingsTests : BasePlatformTestCase() {
 
     fun testEachListenerOwnsItsSymbolSettingsList() {
         val settings = BraceListenerFactory.allSymbolSettings
-        assertEquals("one settings list per listener", 4, settings.size)
+        assertEquals("one settings list per listener", 24, settings.size)
         assertEquals(
             "language ids must be unique",
             settings.map { it.languageId }.toSet().size, settings.size
@@ -205,11 +205,7 @@ class LanguageListenerSettingsTests : BasePlatformTestCase() {
             1, available.count { it.languageId == "default" }
         )
         // Every offered language group is backed by a listener whose language is installed.
-        val metas = listOf(
-            JavaBraceListener.Companion,
-            KotlinBraceListener.Companion,
-            JavaScriptTypeScriptBraceListener.Companion
-        )
+        val metas = BraceListenerFactory.listenerMetas
         available.dropLast(1).forEach { settings ->
             val meta = metas.first { it.symbolSettings.languageId == settings.languageId }
             assertTrue(

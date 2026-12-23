@@ -230,7 +230,7 @@ class StringSymbolMatchingTests : BasePlatformTestCase() {
     private fun runCalculatorTests(testCases: List<TestCase>, excludeEnabled: Boolean) {
         for (tc in testCases) {
             val fileType = when (tc.fileName) {
-                "sample.kt" -> StdFileTypes.JAVA  // Java is in TRIPLE_QUOTE_LANGUAGES list for testing
+                "sample.kt" -> StdFileTypes.JAVA  // Java listener supports triple-quote strings
                 else -> PlainTextFileType.INSTANCE
             }
             myFixture.configureByText(fileType, tc.text)
@@ -246,28 +246,6 @@ class StringSymbolMatchingTests : BasePlatformTestCase() {
             if (tc.description.contains("between strings")) {
                 assertNull("Expected no brace pair for cursor between strings", pair)
                 continue
-            }
-
-            if (tc.description.contains("triple quoted")) {
-                println("DEBUG: testOffset=$testOffset, text='${tc.text}'")
-                println("DEBUG: fileType=${myFixture.file.fileType}")
-                println("DEBUG: pair=${pair?.let { "left=${it.leftBrace.offset}(${it.leftBrace.text}), right=${it.rightBrace.offset}(${it.rightBrace.text})" } ?: "null"}")
-            }
-
-            if (tc.description.contains("triple quoted") && pair == null) {
-                // Debug: check what findStringTokenAtOffset returns
-                val fileText = editor.document.immutableCharSequence
-                val fileType = myFixture.file.fileType
-                val stringToken = com.github.hamfer.bracketblock.adapter.BraceMatchingUtilAdapter.findStringTokenAtOffset(fileText, fileType, testOffset)
-                println("DEBUG: stringToken=$stringToken")
-            }
-
-            if (tc.description.contains("braces inside double quotes")) {
-                println("DEBUG: testOffset=$testOffset, text='${tc.text}', fileType=${myFixture.file.fileType}")
-                val fileText = editor.document.immutableCharSequence
-                val fileType = myFixture.file.fileType
-                val stringToken = com.github.hamfer.bracketblock.adapter.BraceMatchingUtilAdapter.findStringTokenAtOffset(fileText, fileType, testOffset)
-                println("DEBUG: stringToken=$stringToken")
             }
 
             assertNotNull("Expected a brace pair for ${tc.text} (${tc.description})", pair)

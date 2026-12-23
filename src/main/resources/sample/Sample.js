@@ -1,7 +1,7 @@
 /*
  * Bracket Block - JavaScript sample.
  *
- * Every element type the JavaScriptTypeScriptBraceListener highlights appears here:
+ * Every brace and string kind appears here:
  *   parentheses ( )        LPAREN / RPAREN
  *   square brackets [ ]    LBRACKET / RBRACKET
  *   curly braces { }       LBRACE / RBRACE
@@ -9,6 +9,7 @@
  *   single quotes ' '      STRING
  *   double quotes " "      STRING
  *   backticks ` `          TEMPLATE_STRING
+ *   triple quotes """ """  JavaScript has no triple-quote literal
  */
 const items = [1, 2, 3];
 
@@ -39,6 +40,6 @@ and it may span lines`;
 // nested block for scope highlighting
 if (items.length > 0) {
     items.forEach((item) => {
-        console.log(item);
+        console.log(item, smaller, larger, single, double);
     });
 }

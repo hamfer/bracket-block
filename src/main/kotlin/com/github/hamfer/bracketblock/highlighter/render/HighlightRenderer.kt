@@ -11,6 +11,7 @@ import com.github.hamfer.bracketblock.settings.PluginSettingsState
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.markup.CustomHighlighterRenderer
 import com.intellij.openapi.editor.markup.RangeHighlighter
+import com.intellij.ui.JBColor
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.GradientPaint
@@ -44,12 +45,13 @@ class HighlightRenderer(
     private val stateProvider: () -> PluginSettingsState = { PluginSettings.getInstance().state }
 ) : CustomHighlighterRenderer {
 
+    /** Category of the pair this renderer paints; set after construction to keep ctor ABI stable. */
+    var categoryId: String? = null
+
     private fun intToColor(argb: Int): Color {
-        return Color(
-            (argb shr 16) and 0xFF,
-            (argb shr 8) and 0xFF,
-            argb and 0xFF,
-            (argb shr 24) and 0xFF
+        return JBColor(
+            Color((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb shr 24) and 0xFF),
+            Color((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb shr 24) and 0xFF)
         )
     }
 
@@ -64,29 +66,122 @@ class HighlightRenderer(
             endOffset: Int
         ): List<HighlightRect> = targetRects(editor, startOffset, endOffset, PluginSettings.getInstance().state)
 
+        private var lastRectKey: Any? = null
+        private var lastRectValue: List<HighlightRect> = emptyList()
+        private var lastBoundsKey: Any? = null
+        private var lastBoundsValue: HighlightShape.Bounds? = null
+
+        /**
+         * Cached [targetRects]. Highlighting computes the same block geometry several
+         * times per caret move (listener prepare + caret listener prepare + repaint);
+         * for a huge block each scan walks thousands of visual lines.
+         */
+        fun targetRects(editor: Editor, startOffset: Int, endOffset: Int, settings: PluginSettingsState): List<HighlightRect> =
+            targetRects(editor, startOffset, endOffset, settings, null as BracePair?)
+
         fun targetRects(
             editor: Editor,
             startOffset: Int,
             endOffset: Int,
-            settings: PluginSettingsState
+            settings: PluginSettingsState,
+            categoryId: String?
+        ): List<HighlightRect> {
+            val key = listOf(
+                editor.document,
+                editor.document.modificationStamp,
+                startOffset,
+                endOffset,
+                settings.hashCode(),
+                categoryId,
+                editor.lineHeight,
+                editor.contentComponent.insets.left
+            )
+            if (key == lastRectKey) return lastRectValue
+            val rects = computeTargetRects(editor, startOffset, endOffset, effectiveSettings(settings, categoryId), null)
+            lastRectKey = key
+            lastRectValue = rects
+            return rects
+        }
+
+        fun targetRects(
+            editor: Editor,
+            startOffset: Int,
+            endOffset: Int,
+            settings: PluginSettingsState,
+            bracePair: BracePair?
+        ): List<HighlightRect> {
+            val key = listOf(
+                editor.document,
+                editor.document.modificationStamp,
+                startOffset,
+                endOffset,
+                settings.hashCode(),
+                bracePair?.categoryId,
+                editor.lineHeight,
+                editor.contentComponent.insets.left
+            )
+            if (key == lastRectKey) return lastRectValue
+            val rects = computeTargetRects(editor, startOffset, endOffset, settings, bracePair)
+            lastRectKey = key
+            lastRectValue = rects
+            return rects
+        }
+
+        /** Cached bounding box of [rects], scanning the list only when it changes. */
+        fun boundsOf(rects: List<HighlightRect>): HighlightShape.Bounds? {
+            if (rects.isEmpty()) return null
+            if (lastBoundsKey === rects) return lastBoundsValue
+            val bounds = HighlightShape.Bounds(
+                left = rects.minOf { it.left },
+                top = rects.minOf { it.top },
+                right = rects.maxOf { it.right },
+                bottom = rects.maxOf { it.bottom }
+            )
+            lastBoundsKey = rects
+            lastBoundsValue = bounds
+            return bounds
+        }
+
+        private fun computeTargetRects(
+            editor: Editor,
+            startOffset: Int,
+            endOffset: Int,
+            settings: PluginSettingsState,
+            bracePair: BracePair?
         ): List<HighlightRect> {
             val text = editor.document.immutableCharSequence
             val start = startOffset.coerceIn(0, text.length)
             val end = endOffset.coerceIn(start, text.length)
             if (start >= end) return emptyList()
-            val bracePair = BracePair(
+            val pair = bracePair ?: BracePair(
                 text.subSequence(start, start + 1).toString(),
                 text.subSequence(end - 1, end).toString(),
                 start,
                 end
             )
-            val paintLines = HighlightGeometryCalculator.calculate(editor, bracePair, settings)
+            val effective = effectiveSettings(settings, pair.categoryId)
+            val paintLines = HighlightGeometryCalculator.calculate(
+                editor.document, start, end, effective,
+                HighlightGeometryCalculator.editorGeometry(editor),
+                pair.leftBrace.text, pair.rightBrace.text
+            )
             if (paintLines.isEmpty()) return emptyList()
             val lineHeight = editor.lineHeight
             return paintLines.map { line ->
                 val y = editor.visualLineToY(line.visualLine).toFloat()
                 HighlightRect(line.leftX.toFloat(), y, line.rightX.toFloat(), y + lineHeight)
             }
+        }
+
+        /** Effective settings; xml_body follows the user's exclude toggle like any other category. */
+        fun effectiveSettings(settings: PluginSettingsState, categoryId: String?): PluginSettingsState = settings
+
+        /** Drops cached geometry (called on plugin unload so no document references survive). */
+        internal fun clearCaches() {
+            lastRectKey = null
+            lastRectValue = emptyList()
+            lastBoundsKey = null
+            lastBoundsValue = null
         }
 
         /**
@@ -96,9 +191,10 @@ class HighlightRenderer(
          */
         fun fromState(
             state: PluginSettingsState,
-            stateProvider: () -> PluginSettingsState = { PluginSettings.getInstance().state }
+            stateProvider: () -> PluginSettingsState = { PluginSettings.getInstance().state },
+            categoryId: String? = null
         ): HighlightRenderer {
-            val borderColor = Color(state.borderColor, true)
+            val borderColor = JBColor(Color(state.borderColor, true), Color(state.borderColor, true))
             // Solid mode paints one colour; gradient mode paints the stop list.
             val backgroundStops: List<GradientStop> = when {
                 !state.enableBackground -> emptyList()
@@ -126,25 +222,86 @@ class HighlightRenderer(
                 animationSpeedScale = state.animationSpeedScale,
                 animationCurve = state.animationCurve,
                 stateProvider = stateProvider
-            )
+            ).also { it.categoryId = categoryId }
         }
     }
 
     override fun paint(editor: Editor, highlighter: RangeHighlighter, g: Graphics) {
         val graphics = g as? Graphics2D ?: return
-        val targetRects = targetRects(editor, highlighter.startOffset, highlighter.endOffset, stateProvider())
+        val animator = HighlightAnimator.forEditor(editor)
+        val key = highlighter.startOffset to highlighter.endOffset
+        // Reuse the cached target geometry when the document/settings/range did not
+        // change; scrolling repaints call this method many times per second and a full
+        // geometry scan over a 10k-line block on every repaint is what makes scrolling lag.
+        val targetRects = targetRects(
+            editor, highlighter.startOffset, highlighter.endOffset,
+            stateProvider(), categoryId
+        )
         if (targetRects.isEmpty()) return
 
-        // Glide from the previously highlighted block when the highlight moves.
-        val animator = HighlightAnimator.forEditor(editor)
         val shape = animator.shapeFor(
-            key = highlighter.startOffset to highlighter.endOffset,
+            key = key,
             target = targetRects,
             enabled = enableAnimation,
             speedScale = animationSpeedScale,
             curve = animationCurve
         )
-        paintShape(graphics, shape)
+        if (!shape.isVisible) return
+
+        // Paint only the part of the shape that intersects the visible editor area.
+        // A highlight can span the entire 10k-line file; its contour would otherwise
+        // carry thousands of off-screen segments through Java2D on every scroll tick.
+        val visible = visibleViewportRect(editor)
+        if (visible != null) {
+            val bounds = boundsOfCached(shape)
+            if (shape.rects.first().top >= visible.top && shape.rects.last().bottom <= visible.bottom) {
+                // Entire shape is on screen: no clipping work or outline split needed.
+                paintShape(graphics, shape, bounds)
+                return
+            }
+            val visibleShape = clippedShapeCached(shape, visible)
+            if (!visibleShape.isVisible) return
+            paintShape(graphics, visibleShape, bounds)
+        } else {
+            paintShape(graphics, shape)
+        }
+    }
+
+    private var cachedClipRects: List<HighlightRect>? = null
+    private var cachedClipViewport: HighlightRect? = null
+    private var cachedClipAlpha: Float = Float.NaN
+    private var cachedClipShape: HighlightShape? = null
+
+    private fun clippedShapeCached(shape: HighlightShape, viewport: HighlightRect): HighlightShape {
+        val cached = cachedClipShape
+        if (cached != null &&
+            cachedClipRects === shape.rects &&
+            cachedClipViewport == viewport &&
+            cachedClipAlpha == shape.alpha
+        ) {
+            return cached
+        }
+        val clipped = shape.clippedTo(viewport)
+        cachedClipRects = shape.rects
+        cachedClipViewport = viewport
+        cachedClipAlpha = shape.alpha
+        cachedClipShape = clipped
+        return clipped
+    }
+
+    private fun boundsOfCached(shape: HighlightShape): HighlightShape.Bounds {
+        boundsOf(shape.rects)?.let { return it }
+        return shape.bounds
+    }
+
+    private fun visibleViewportRect(editor: Editor): HighlightRect? {
+        val visibleArea = editor.contentComponent.visibleRect ?: return null
+        if (visibleArea.width <= 0 || visibleArea.height <= 0) return null
+        val x = visibleArea.x.coerceAtLeast(0).toFloat()
+        val y = visibleArea.y.coerceAtLeast(0).toFloat()
+        val w = visibleArea.width.toFloat()
+        val h = visibleArea.height.toFloat()
+        return HighlightRect(x, y, x + w, y + h)
     }
 
     /**
@@ -153,8 +310,35 @@ class HighlightRenderer(
      */
     fun paintShape(graphics: Graphics2D, shape: HighlightShape) {
         if (!shape.isVisible) return
-        paintContour(graphics, shape.outline(cornerArc), shape.bounds, shape.alpha)
+        paintContour(graphics, shape.outlineCached(cornerArc), shape.bounds, shape.alpha)
     }
+
+    /**
+     * Paints [shape] using the bounds of the full (unclipped) shape, so gradients stay
+     * anchored to the real block when the painted rectangle stack was clipped to the
+     * visible viewport. Caches the contour per [HighlightShape.rects] identity so
+     * scrolling a huge highlight does not rebuild a 10k-line Path2D every frame.
+     */
+    private fun paintShape(graphics: Graphics2D, shape: HighlightShape, fullBounds: HighlightShape.Bounds) {
+        if (!shape.isVisible) return
+        paintContour(graphics, outlineFor(shape), fullBounds, shape.alpha)
+    }
+
+    private fun outlineFor(shape: HighlightShape): Path2D.Float {
+        val cached = targetOutlinePath
+        if (cached != null && targetOutlineRects === shape.rects && targetOutlineArc == cornerArc) {
+            return cached
+        }
+        val built = shape.outline(cornerArc)
+        targetOutlineRects = shape.rects
+        targetOutlineArc = cornerArc
+        targetOutlinePath = built
+        return built
+    }
+
+    private var targetOutlineRects: List<HighlightRect>? = null
+    private var targetOutlineArc: Float = Float.NaN
+    private var targetOutlinePath: Path2D.Float? = null
 
     /**
      * Paints a highlight shape at [ghostRects] with [alpha] on top of the editor,
@@ -227,28 +411,69 @@ class HighlightRenderer(
             val color = intToColor(gradientStops[0].color)
             return GradientPaint(startX, startY, color, endX, endY, color)
         } else {
-            val transparent = Color(0, 0, 0, 0)
+            val transparent = JBColor(Color(0, 0, 0, 0), Color(0, 0, 0, 0))
             return GradientPaint(startX, startY, transparent, endX, endY, transparent)
         }
     }
 
+    private var cachedStroke: BasicStroke? = null
+    private var cachedStrokeKey: Any? = null
+
+    private fun strokeCached(): BasicStroke {
+        val key = listOf(borderWidth, borderStyle, borderDashGap, borderDotGap)
+        if (key == cachedStrokeKey) return cachedStroke!!
+        val stroke = borderStroke()
+        cachedStrokeKey = key
+        cachedStroke = stroke
+        return stroke
+    }
+
+    private var cachedBackgroundPaint: java.awt.Paint? = null
+    private var cachedBackgroundKey: Any? = null
+    private var cachedBorderPaint: java.awt.Paint? = null
+    private var cachedBorderKey: Any? = null
+
+    private fun backgroundPaint(bounds: HighlightShape.Bounds): java.awt.Paint {
+        val key = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom, gradientAngle)
+        val cached = cachedBackgroundPaint
+        if (cached != null && key == cachedBackgroundKey) return cached
+        val paint = if (gradientStops.size == 1) {
+            intToColor(gradientStops[0].color)
+        } else {
+            val (startX, startY, endX, endY) = gradientEndpoints(bounds, gradientAngle)
+            createGradientPaint(startX, startY, endX, endY)
+        }
+        cachedBackgroundKey = key
+        cachedBackgroundPaint = paint
+        return paint
+    }
+
+    private fun borderPaint(bounds: HighlightShape.Bounds): java.awt.Paint {
+        val key = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom, borderGradientAngle, borderMode)
+        val cached = cachedBorderPaint
+        if (cached != null && key == cachedBorderKey) return cached
+        val paint = if (borderMode == BorderMode.SOLID && borderStart == borderEnd) {
+            borderStart
+        } else {
+            val (startX, startY, endX, endY) = gradientEndpoints(bounds, borderGradientAngle)
+            when (borderMode) {
+                BorderMode.GRADIENT -> createBorderGradientPaint(startX, startY, endX, endY)
+                BorderMode.SOLID -> GradientPaint(startX, startY, borderStart, endX, endY, borderEnd)
+            }
+        }
+        cachedBorderKey = key
+        cachedBorderPaint = paint
+        return paint
+    }
+
     private fun paintBackground(graphics: Graphics2D, bounds: HighlightShape.Bounds, contour: Path2D.Float) {
-        val (startX, startY, endX, endY) = gradientEndpoints(bounds, gradientAngle)
-        graphics.paint = createGradientPaint(startX, startY, endX, endY)
+        graphics.paint = backgroundPaint(bounds)
         graphics.fill(contour)
     }
 
     private fun paintBorder(graphics: Graphics2D, bounds: HighlightShape.Bounds, contour: Path2D.Float) {
-        graphics.stroke = borderStroke()
-
-        val (startX, startY, endX, endY) = gradientEndpoints(bounds, borderGradientAngle)
-
-        // Create border paint based on border mode
-        graphics.paint = when (borderMode) {
-            BorderMode.GRADIENT -> createBorderGradientPaint(startX, startY, endX, endY)
-            BorderMode.SOLID -> GradientPaint(startX, startY, borderStart, endX, endY, borderEnd)
-        }
-
+        graphics.stroke = strokeCached()
+        graphics.paint = borderPaint(bounds)
         graphics.draw(contour)
     }
 
@@ -309,7 +534,7 @@ class HighlightRenderer(
             val color = intToColor(borderGradientStops[0].color)
             return GradientPaint(startX, startY, color, endX, endY, color)
         } else {
-            val transparent = Color(0, 0, 0, 0)
+            val transparent = JBColor(Color(0, 0, 0, 0), Color(0, 0, 0, 0))
             return GradientPaint(startX, startY, transparent, endX, endY, transparent)
         }
     }

@@ -1,7 +1,7 @@
 /*
  * Bracket Block - TypeScript sample.
  *
- * Same element types as JavaScript, plus generics for the angle bracket pair:
+ * Every brace and string kind appears here:
  *   parentheses ( )        LPAREN / RPAREN
  *   square brackets [ ]    LBRACKET / RBRACKET
  *   curly braces { }       LBRACE / RBRACE
@@ -9,6 +9,7 @@
  *   single quotes ' '      STRING
  *   double quotes " "      STRING
  *   backticks ` `          TEMPLATE_STRING
+ *   triple quotes """ """  TypeScript has no triple-quote literal
  */
 interface Pair<K, V> {
     key: K;
@@ -40,4 +41,4 @@ function smallerThan(a: number, b: number): boolean {
     return a < b && b > a;
 }
 
-console.log(identity(sum(numbers)), smallerThan(1, 2));
+console.log(identity(sum(numbers)), smallerThan(1, 2), single, double);

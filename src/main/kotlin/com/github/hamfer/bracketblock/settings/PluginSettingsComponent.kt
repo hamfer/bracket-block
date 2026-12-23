@@ -6,8 +6,13 @@ import com.intellij.ui.JBColor
 import com.intellij.ui.TitledSeparator
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
+import com.intellij.openapi.project.ProjectManager
 import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.treeStructure.Tree
+import com.intellij.ui.tabs.JBTabs
+import com.intellij.ui.tabs.JBTabsFactory
+import com.intellij.openapi.util.Key
+import com.intellij.ui.tabs.TabInfo
+import com.intellij.ui.tabs.TabsListener
 import com.intellij.util.ui.JBUI
 import org.jetbrains.annotations.NotNull
 import java.awt.*
@@ -15,8 +20,6 @@ import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.*
 import javax.swing.text.DocumentFilter
-import javax.swing.tree.DefaultMutableTreeNode
-import javax.swing.tree.DefaultTreeModel
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
@@ -27,16 +30,26 @@ class PluginSettingsComponent {
     private var mainPanel: JPanel? = null
     private var rootPanel: JPanel? = null
     private var previewState: PluginSettingsState = PluginSettingsState()
-    lateinit var preview: SettingsCodePreview
-        private set
+    private val previews = mutableListOf<SettingsCodePreview>()
+    private val languagePreviews = mutableMapOf<String, SettingsCodePreview>()
+    private val languageIdsByTab = mutableMapOf<TabInfo, String>()
+    private val languageCheckBoxes = mutableMapOf<String, MutableMap<String, JBCheckBox>>()
+
+    /** Kept for configurable/tests; keyed by "$languageId/$categoryId". */
+    internal val categoryCheckBoxes = mutableMapOf<String, JBCheckBox>()
+    internal val languageTabs: JBTabs get() = tabs
+    internal val languageTabTitles: List<String> get() = tabs.tabs.map { it.coloredText.texts.joinToString("") }
+    internal val languageTabCount: Int get() = tabs.tabCount
+    internal fun previewFor(languageId: String): SettingsCodePreview? = languagePreviews[languageId]
+    private lateinit var tabs: JBTabs
 
     companion object {
         private val SETTINGS_PANEL_WIDTH: Int = JBUI.scale(460)
     }
     private val borderColorSwatch = ColorSwatchPanel()
     private val backgroundStartColorSwatch = ColorSwatchPanel()
-    private var currentBorderColor = Color.WHITE
-    private var currentBackgroundStartColor = Color(255, 255, 255, 45)
+    private var currentBorderColor: Color = JBColor.WHITE
+    private var currentBackgroundStartColor: Color = JBColor(Color(255, 255, 255, 45), Color(255, 255, 255, 45))
     val excludeBracesFromHighlight = JBCheckBox("Exclude braces from highlight")
     val excludeIndentWhenBracesTrimmed = JBCheckBox("Exclude indent when braces are trimmed")
     val onlyMultilineHighlight = JBCheckBox("Only highlight multi-line blocks")
@@ -58,7 +71,6 @@ class PluginSettingsComponent {
     private val borderHint = hint("Draw an outline around the highlighted block.")
     private val backgroundHint = hint("Fill the highlighted block with a solid color or gradient.")
     private val animationHint = hint("Smoothly glide the highlight when the caret moves to another block.")
-    private val symbolPairsHint = hint("Choose which bracket pairs are highlighted for each language.")
 
     private fun hint(text: String, indent: Int = 24): WrappingLabel = WrappingLabel(text).apply {
         border = JBUI.Borders.empty(0, indent, 2, 0)
@@ -82,13 +94,6 @@ class PluginSettingsComponent {
     internal var borderDotGapField: JTextField? = null
     private val gradientAngleLabel = JBLabel("°")
     private val borderGradientAngleLabel = JBLabel("°")
-
-    // JBTree for symbol settings with checkboxes (grouped by language)
-    private var symbolTree: Tree? = null
-    private var symbolTreeModel: DefaultTreeModel? = null
-
-    // Store checkbox references for getting/setting state
-    internal val categoryCheckBoxes = mutableMapOf<String, JBCheckBox>()
 
     // Panels that need to be shown/hidden based on settings
     private lateinit var backgroundSettingsPanel: JPanel
@@ -121,7 +126,7 @@ class PluginSettingsComponent {
     init {
         val instance = PluginSettings.getInstance()
         val state = instance.state
-        currentBorderColor = Color(state.borderColor)
+        currentBorderColor = JBColor(Color(state.borderColor), Color(state.borderColor))
         currentBackgroundStartColor = instance.getBackgroundColor()
         enableBackground.isSelected = state.enableBackground
         enableBorder.isSelected = state.enableBorder
@@ -132,22 +137,11 @@ class PluginSettingsComponent {
         borderModeCombo.selectedItem = state.borderMode
         borderStyleCombo.selectedItem = state.borderStyle
         excludeBracesFromHighlight.isSelected = state.excludeBracesFromHighlight
-        excludeIndentWhenBracesTrimmed.isSelected = state.excludeIndentWhenBracesTrimmed
+        excludeIndentWhenBracesTrimmed.isSelected =
+            state.excludeBracesFromHighlight && state.excludeIndentWhenBracesTrimmed
         excludeIndentWhenBracesTrimmed.isEnabled = state.excludeBracesFromHighlight
         onlyMultilineHighlight.isSelected = state.onlyMultilineHighlight
         removeHighlightWhenEmpty.isSelected = state.removeHighlightWhenEmpty
-
-        // Create one checkbox per language symbol category.
-        // Which element-type pairs implement a category is the listener's own concern.
-        // Languages whose plugin is not installed are left out; they use the default listener.
-        val languages = BraceListenerFactory.availableSymbolSettings
-        for (lang in languages) {
-            for (category in lang.symbolCategories) {
-                val categoryCheckbox = JBCheckBox(category.displayName)
-                categoryCheckbox.isSelected = state.isCategoryEnabled(lang, category.id)
-                categoryCheckBoxes["${lang.languageId}/${category.id}"] = categoryCheckbox
-            }
-        }
 
         // Setup color buttons
         setupColorButtons()
@@ -181,12 +175,8 @@ class PluginSettingsComponent {
         updateBorderSettingsVisibility()
         updateAnimationSettingsVisibility()
 
-        // Preview sits to the right of the settings; settings keep a fixed width.
         previewState = snapshotPreviewState()
-        preview = SettingsCodePreview { previewState }
-        rootPanel = createRootPanel(mainPanel!!).also { root ->
-            root.add(preview.component, BorderLayout.CENTER)
-        }
+        rootPanel = createRootPanel(mainPanel!!)
     }
 
     private fun buildForm() {
@@ -235,17 +225,12 @@ class PluginSettingsComponent {
         animationCurvePanel = createAnimationCurvePanel()
         animationCurvePanel.border = JBUI.Borders.emptyLeft(JBUI.scale(12))
 
-        // Symbol pairs tree (scrollable, no horizontal scrolling)
-        val symbolTreeScroll = createSymbolTree()
-        symbolTreeScroll.alignmentX = Component.LEFT_ALIGNMENT
-        symbolTreeScroll.preferredSize = Dimension(JBUI.scale(300), JBUI.scale(200))
-        symbolTreeScroll.maximumSize = Dimension(Int.MAX_VALUE, JBUI.scale(220))
-        symbolTreeScroll.minimumSize = Dimension(0, JBUI.scale(80))
-        symbolTreeScroll.horizontalScrollBarPolicy = JBScrollPane.HORIZONTAL_SCROLLBAR_NEVER
-
+        // Symbol pairs are now in per-language tabs built in [createRootPanel].
         val panel = ScrollableColumnPanel()
         panel.border = JBUI.Borders.empty(8, 12, 12, 12)
 
+        panel.add(section("Highlight appearance"))
+        panel.add(borderHint)
         panel.add(section("Border"))
         panel.add(fullWidth(enableBorder))
         panel.add(borderHint)
@@ -268,27 +253,93 @@ class PluginSettingsComponent {
         panel.add(onlyMultilineHint)
         panel.add(fullWidth(removeHighlightWhenEmpty))
         panel.add(removeHighlightWhenEmptyHint)
-        panel.add(section("Symbol pairs"))
-        panel.add(symbolPairsHint)
-        panel.add(symbolTreeScroll)
 
         mainPanel = panel
     }
 
     private fun createRootPanel(settingsPanel: JComponent): JPanel {
-        val settingsScroll = JBScrollPane(settingsPanel)
-        settingsScroll.horizontalScrollBarPolicy = JBScrollPane.HORIZONTAL_SCROLLBAR_NEVER
-        settingsScroll.verticalScrollBarPolicy = JBScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED
-        settingsScroll.preferredSize = Dimension(SETTINGS_PANEL_WIDTH, JBUI.scale(560))
-        settingsScroll.minimumSize = Dimension(SETTINGS_PANEL_WIDTH, 0)
+        val project = ProjectManager.getInstance().openProjects.lastOrNull { !it.isDisposed }
+            ?: ProjectManager.getInstance().defaultProject
+        tabs = JBTabsFactory.createTabs(project)
+        tabs.presentation.setSupportsCompression(true)
+        val generalScroll = JBScrollPane(settingsPanel).apply {
+            horizontalScrollBarPolicy = JBScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+            verticalScrollBarPolicy = JBScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED
+        }
+        val generalInfo = TabInfo(generalScroll)
+        generalInfo.setText("General")
+        pinnedKey()?.let { generalScroll.putClientProperty(it, true) }
+        tabs.addTab(generalInfo)
 
-        // The configurable opts out of the platform's outer scroll pane (Configurable.NoScroll);
-        // the settings column and the preview editor scroll independently inside.
+        val languages = BraceListenerFactory.availableSymbolSettings
+        for (language in languages) {
+            val languageId = language.languageId
+            val categoryCheckboxes = mutableMapOf<String, JBCheckBox>()
+            val categoryColumn = column().apply {
+                border = JBUI.Borders.empty(8, 12, 12, 8)
+            }
+            categoryColumn.add(section("Highlighted symbols"))
+            categoryColumn.add(hint("Choose which symbols trigger highlighting in ${language.displayName}."))
+            categoryColumn.add(Box.createVerticalStrut(JBUI.scale(6)))
+            for (category in language.symbolCategories) {
+                val checkbox = JBCheckBox(category.displayName).apply {
+                    isSelected = PluginSettings.getInstance().state.isCategoryEnabled(language, category.id)
+                    isOpaque = false
+                    alignmentX = Component.LEFT_ALIGNMENT
+                    addActionListener { refreshPreview() }
+                    addChangeListener { refreshPreview() }
+                }
+                categoryCheckBoxes["$languageId/${category.id}"] = checkbox
+                categoryCheckboxes[category.id] = checkbox
+                categoryColumn.add(checkbox)
+            }
+            categoryColumn.add(Box.createVerticalGlue())
+            languageCheckBoxes[languageId] = categoryCheckboxes
+
+            val leftScroll = JBScrollPane(AdaptivePanel().apply {
+                layout = BoxLayout(this, BoxLayout.Y_AXIS)
+                add(categoryColumn)
+            })
+            leftScroll.horizontalScrollBarPolicy = JBScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+            leftScroll.preferredSize = Dimension(JBUI.scale(280), JBUI.scale(560))
+            leftScroll.minimumSize = Dimension(JBUI.scale(240), 0)
+
+            val preview = SettingsCodePreview(
+                stateProvider = { previewState },
+                sample = PreviewSample.forLanguage(languageId)
+            )
+            previews += preview
+            languagePreviews[languageId] = preview
+
+            val tab = JPanel(BorderLayout())
+            tab.add(leftScroll, BorderLayout.WEST)
+            tab.add(preview.component, BorderLayout.CENTER)
+            val info = TabInfo(tab)
+            info.setText(language.displayName)
+            languageIdsByTab[info] = languageId
+            tabs.addTab(info)
+        }
+
         val root = JPanel(BorderLayout())
-        root.preferredSize = Dimension(JBUI.scale(1040), JBUI.scale(620))
-        root.add(settingsScroll, BorderLayout.WEST)
+        root.preferredSize = Dimension(JBUI.scale(1040), JBUI.scale(640))
+        root.add(tabs.component, BorderLayout.CENTER)
+        tabs.addListener(object : TabsListener {
+            override fun selectionChanged(oldSelection: TabInfo?, newSelection: TabInfo?) {
+                val languageId = languageIdsByTab[newSelection] ?: return
+                languagePreviews[languageId]?.let { preview ->
+                    preview.getEditor()
+                    preview.refresh()
+                }
+            }
+        })
         return root
     }
+
+    /** Pins the General tab first; the key lives on the platform impl class. */
+    @Suppress("UNCHECKED_CAST")
+    private fun pinnedKey(): Key<Boolean>? = runCatching {
+        Class.forName("com.intellij.ui.tabs.impl.JBTabsImpl").getField("PINNED").get(null) as Key<Boolean>
+    }.getOrNull()
 
     /** Draft state reflecting every control as currently shown in the UI. */
     private fun snapshotPreviewState(): PluginSettingsState {
@@ -312,16 +363,16 @@ class PluginSettingsComponent {
             animationSpeedScale = getAnimationSpeedScale(),
             animationCurve = getAnimationCurve(),
             excludeBracesFromHighlight = excludeBracesFromHighlight.isSelected,
-            excludeIndentWhenBracesTrimmed = excludeIndentWhenBracesTrimmed.isSelected,
+            excludeIndentWhenBracesTrimmed =
+                excludeBracesFromHighlight.isSelected && excludeIndentWhenBracesTrimmed.isSelected,
             onlyMultilineHighlight = onlyMultilineHighlight.isSelected,
             removeHighlightWhenEmpty = removeHighlightWhenEmpty.isSelected,
             languageSymbolsEnabled = PluginSettings.getInstance().state
                 .languageSymbolsEnabled.mapValues { it.value.toMutableMap() }.toMutableMap()
         )
-        for (lang in BraceListenerFactory.availableSymbolSettings) {
-            for (category in lang.symbolCategories) {
-                val checkbox = categoryCheckBoxes["${lang.languageId}/${category.id}"] ?: continue
-                draft.setCategoryEnabled(lang.languageId, category.id, checkbox.isSelected)
+        for ((languageId, checkboxes) in languageCheckBoxes) {
+            for ((categoryId, checkbox) in checkboxes) {
+                draft.setCategoryEnabled(languageId, categoryId, checkbox.isSelected)
             }
         }
         return draft
@@ -329,14 +380,13 @@ class PluginSettingsComponent {
 
     /** Updates the preview with the current control values (before Apply). */
     internal fun refreshPreview() {
-        if (!::preview.isInitialized) return
         previewState = snapshotPreviewState()
-        preview.refresh()
+        previews.forEach { it.refresh() }
     }
 
-    /** Resets the preview editor text back to the selected sample. */
+    /** Resets the preview editor text back to each tab's fixed sample. */
     internal fun resetPreviewText() {
-        if (::preview.isInitialized) preview.resetToSample()
+        previews.forEach { it.resetToSample() }
     }
 
     private fun section(title: String): JComponent =
@@ -360,7 +410,7 @@ class PluginSettingsComponent {
     /** A vertical BoxLayout panel whose maximum height always matches its current content. */
     private class AdaptivePanel : JPanel() {
         init {
-            alignmentX = Component.LEFT_ALIGNMENT
+            alignmentX = LEFT_ALIGNMENT
         }
 
         override fun getMaximumSize(): Dimension =
@@ -374,7 +424,7 @@ class PluginSettingsComponent {
     private class ScrollableColumnPanel : JPanel(), Scrollable {
         init {
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            alignmentX = Component.LEFT_ALIGNMENT
+            alignmentX = LEFT_ALIGNMENT
             minimumSize = Dimension(0, 0)
         }
 
@@ -409,7 +459,7 @@ class PluginSettingsComponent {
             highlighter = null
             font = UIManager.getFont("Label.font") ?: font
             foreground = JBColor.GRAY
-            alignmentX = Component.LEFT_ALIGNMENT
+            alignmentX = LEFT_ALIGNMENT
             border = JBUI.Borders.empty(0, 24, 2, 0)
         }
 
@@ -438,7 +488,7 @@ class PluginSettingsComponent {
 
     private fun createBackgroundModePanel(): JPanel {
         val panel = row()
-        backgroundModeCombo.renderer = ListCellRenderer<BackgroundMode> { _, value, _, _, _ ->
+        backgroundModeCombo.renderer = ListCellRenderer { _, value, _, _, _ ->
             val text = when (value) {
                 BackgroundMode.GRADIENT -> "Gradient"
                 BackgroundMode.SOLID -> "Solid color"
@@ -458,7 +508,7 @@ class PluginSettingsComponent {
 
     private fun createBorderModePanel(): JPanel {
         val panel = row()
-        borderModeCombo.renderer = ListCellRenderer<BorderMode> { _, value, _, _, _ ->
+        borderModeCombo.renderer = ListCellRenderer { _, value, _, _, _ ->
             val text = when (value) {
                 BorderMode.GRADIENT -> "Gradient"
                 BorderMode.SOLID -> "Solid color"
@@ -632,7 +682,7 @@ class PluginSettingsComponent {
 
     private fun createAnimationCurvePanel(): JPanel {
         val panel = row()
-        animationCurveCombo.renderer = ListCellRenderer<AnimationCurve> { _, value, _, _, _ ->
+        animationCurveCombo.renderer = ListCellRenderer { _, value, _, _, _ ->
             JBLabel(value?.displayName ?: "")
         }
         animationCurveCombo.preferredSize = Dimension(140, 24)
@@ -693,7 +743,6 @@ class PluginSettingsComponent {
         initial = PluginSettings.getInstance().state.borderWidth,
         min = 0.1f,
         max = 20f,
-        suffix = "px",
         fieldSetter = { borderWidthField = it }
     )
 
@@ -702,13 +751,12 @@ class PluginSettingsComponent {
         initial = PluginSettings.getInstance().state.cornerArc,
         min = 0f,
         max = 50f,
-        suffix = "px",
         fieldSetter = { cornerArcField = it }
     )
 
     private fun createBorderStylePanel(): JPanel {
         val panel = row()
-        borderStyleCombo.renderer = ListCellRenderer<BorderStyle> { _, value, _, _, _ ->
+        borderStyleCombo.renderer = ListCellRenderer { _, value, _, _, _ ->
             JBLabel(borderStyleLabel(value))
         }
         borderStyleCombo.preferredSize = Dimension(140, 24)
@@ -740,17 +788,16 @@ class PluginSettingsComponent {
         initial = initial,
         min = 0f,
         max = 50f,
-        suffix = "px",
         fieldSetter = fieldSetter
     )
 
     /** A labelled decimal field that accepts values in [min]..[max]. */
+    @Suppress("DialogTitleCapitalization")
     private fun createNumberPanel(
         label: String,
         initial: Float,
         min: Float,
         max: Float,
-        suffix: String,
         fieldSetter: (JTextField) -> Unit
     ): JPanel {
         val panel = row()
@@ -804,7 +851,7 @@ class PluginSettingsComponent {
 
         panel.add(field)
         panel.add(Box.createHorizontalStrut(4))
-        panel.add(JBLabel(suffix))
+        panel.add(JBLabel("px"))
         panel.add(Box.createHorizontalGlue())
         return panel
     }
@@ -1010,11 +1057,9 @@ class PluginSettingsComponent {
         }
 
         private fun intToColor(argb: Int): Color {
-            return Color(
-                (argb shr 16) and 0xFF,
-                (argb shr 8) and 0xFF,
-                argb and 0xFF,
-                (argb shr 24) and 0xFF
+            return JBColor(
+                Color((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb shr 24) and 0xFF),
+                Color((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb shr 24) and 0xFF)
             )
         }
 
@@ -1055,23 +1100,23 @@ class PluginSettingsComponent {
                 val color = intToColor(gradientStops[0].color)
                 GradientPaint(gradX1, gradY1, color, gradX2, gradY2, color, true)
             } else {
-                GradientPaint(gradX1, gradY1, Color.WHITE, gradX2, gradY2, Color.WHITE, true)
+                GradientPaint(gradX1, gradY1, JBColor.WHITE, gradX2, gradY2, JBColor.WHITE, true)
             }
             g2d.paint = paint
             g2d.fillOval((centerX - radius).toInt(), (centerY - radius).toInt(), (radius * 2).toInt(), (radius * 2).toInt())
 
             // Inner circle (knob background)
             val innerRadius = radius * 0.6
-            g2d.color = JBColor(Color(245, 245, 245), Color(45, 45, 45))
+            g2d.color = JBColor(0xF5F5F5, 0x2D2D2D)
             g2d.fillOval((centerX - innerRadius).toInt(), (centerY - innerRadius).toInt(), (innerRadius * 2).toInt(), (innerRadius * 2).toInt())
 
             // Indicator line with black outline (full diameter)
             g2d.stroke = BasicStroke(3f)
-            g2d.color = Color.BLACK
+            g2d.color = JBColor.BLACK
             g2d.drawLine(indicatorX1.toInt(), indicatorY1.toInt(), indicatorX2.toInt(), indicatorY2.toInt())
 
             g2d.stroke = BasicStroke(1.5f)
-            g2d.color = JBColor(Color(60, 60, 60), Color(200, 200, 200))
+            g2d.color = JBColor(0x3C3C3C, 0xC8C8C8)
             g2d.drawLine(indicatorX1.toInt(), indicatorY1.toInt(), indicatorX2.toInt(), indicatorY2.toInt())
 
             // Draw single arrowhead at positive end (indicatorX2, indicatorY2)
@@ -1086,13 +1131,13 @@ class PluginSettingsComponent {
 
             // Arrow outline
             g2d.stroke = BasicStroke(2f)
-            g2d.color = Color.BLACK
+            g2d.color = JBColor.BLACK
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX1.toInt(), arrowY1.toInt())
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX2.toInt(), arrowY2.toInt())
 
             // Arrow fill
             g2d.stroke = BasicStroke(1f)
-            g2d.color = JBColor(Color(60, 60, 60), Color(200, 200, 200))
+            g2d.color = JBColor(0x3C3C3C, 0xC8C8C8)
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX1.toInt(), arrowY1.toInt())
             g2d.drawLine(indicatorX2.toInt(), indicatorY2.toInt(), arrowX2.toInt(), arrowY2.toInt())
 
@@ -1100,7 +1145,7 @@ class PluginSettingsComponent {
             g2d.fillOval((centerX - 3).toInt(), (centerY - 3).toInt(), 6, 6)
 
             // Tick marks at 90° intervals
-            g2d.color = JBColor(Color(150, 150, 150), Color(100, 100, 100))
+            g2d.color = JBColor(0x969696, 0x646464)
             g2d.stroke = BasicStroke(1f)
             for (tick in 0..3) {
                 val tickAngle = (tick * 90 - 90).toDouble()
@@ -1110,110 +1155,6 @@ class PluginSettingsComponent {
                 val x2 = centerX + radius * 1.15 * cos(tickRad)
                 val y2 = centerY + radius * 1.15 * sin(tickRad)
                 g2d.drawLine(x1.toInt(), y1.toInt(), x2.toInt(), y2.toInt())
-            }
-        }
-    }
-
-    private fun createSymbolTree(): JBScrollPane {
-        val root = DefaultMutableTreeNode("Root")
-        val languages = BraceListenerFactory.availableSymbolSettings
-
-        for (lang in languages) {
-            val languageNode = DefaultMutableTreeNode(lang.displayName)
-            root.add(languageNode)
-
-            for (category in lang.symbolCategories) {
-                val categoryKey = "${lang.languageId}/${category.id}"
-                val categoryCheckbox = categoryCheckBoxes[categoryKey] ?: continue
-                categoryCheckbox.isOpaque = false
-                categoryCheckbox.isOpaque = false
-
-                val categoryPanel = JPanel()
-                categoryPanel.layout = BoxLayout(categoryPanel, BoxLayout.X_AXIS)
-                categoryPanel.isOpaque = false
-                categoryPanel.add(categoryCheckbox)
-
-                val categoryNode = DefaultMutableTreeNode(categoryPanel)
-                languageNode.add(categoryNode)
-            }
-        }
-
-        symbolTreeModel = DefaultTreeModel(root)
-        symbolTree = Tree(symbolTreeModel!!)
-        symbolTree!!.isRootVisible = false
-        symbolTree!!.showsRootHandles = true
-        symbolTree!!.isOpaque = false
-        symbolTree!!.cellRenderer = object : javax.swing.tree.DefaultTreeCellRenderer() {
-            override fun getTreeCellRendererComponent(
-                tree: JTree,
-                value: Any,
-                selected: Boolean,
-                expanded: Boolean,
-                leaf: Boolean,
-                row: Int,
-                hasFocus: Boolean
-            ): Component {
-                val node = value as DefaultMutableTreeNode
-                val userObject = node.userObject
-                return if (userObject is JPanel) userObject
-                else super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus)
-            }
-        }
-
-        // Expand the default language group and all its categories
-        if (symbolTree!!.rowCount > 0) symbolTree!!.expandRow(0)
-
-        setupSymbolTreeListeners()
-
-        // Handle checkbox clicks inside tree cells
-        symbolTree!!.addMouseListener(object : MouseAdapter() {
-            override fun mousePressed(e: MouseEvent) {
-                val row = symbolTree!!.getRowForLocation(e.x, e.y)
-                if (row == -1) return
-                val node = symbolTree!!.getPathForRow(row)?.lastPathComponent as? DefaultMutableTreeNode ?: return
-                val panel = node.userObject as? JPanel ?: return
-                val checkbox = findCheckBox(panel) ?: return
-                val rowBounds = symbolTree!!.getRowBounds(row)
-                val checkboxBounds = checkbox.bounds
-                val clickX = e.x - rowBounds.x
-                val clickY = e.y - rowBounds.y
-                if (clickX in checkboxBounds.x..(checkboxBounds.x + checkboxBounds.width) &&
-                    clickY in checkboxBounds.y..(checkboxBounds.y + checkboxBounds.height)
-                ) {
-                    checkbox.doClick()
-                    symbolTree!!.repaint(rowBounds)
-                }
-            }
-        })
-
-        return JBScrollPane(symbolTree!!)
-    }
-
-    private fun findCheckBox(panel: JPanel): JBCheckBox? {
-        for (comp in panel.components) {
-            if (comp is JBCheckBox) return comp
-            if (comp is JPanel) {
-                val found = findCheckBox(comp)
-                if (found != null) return found
-            }
-        }
-        return null
-    }
-
-    private fun setupSymbolTreeListeners() {
-        val languages = BraceListenerFactory.availableSymbolSettings
-
-        // Category checkbox listeners - one persisted flag per category
-        for (lang in languages) {
-            for (category in lang.symbolCategories) {
-                val categoryKey = "${lang.languageId}/${category.id}"
-                val checkbox = categoryCheckBoxes[categoryKey] ?: continue
-                checkbox.addActionListener {
-                    PluginSettings.getInstance().state
-                        .setCategoryEnabled(lang.languageId, category.id, checkbox.isSelected)
-                    refreshPreview()
-                }
-                checkbox.addChangeListener { refreshPreview() }
             }
         }
     }
@@ -1405,7 +1346,11 @@ class PluginSettingsComponent {
 
     private fun setupSettingsListeners() {
         fun updateIndentEnabled() {
-            excludeIndentWhenBracesTrimmed.isEnabled = excludeBracesFromHighlight.isSelected
+            val bracesExcluded = excludeBracesFromHighlight.isSelected
+            excludeIndentWhenBracesTrimmed.isEnabled = bracesExcluded
+            if (!bracesExcluded) {
+                excludeIndentWhenBracesTrimmed.isSelected = false
+            }
         }
         excludeBracesFromHighlight.addActionListener {
             SwingUtilities.invokeLater {
@@ -1530,7 +1475,8 @@ class PluginSettingsComponent {
     }
 
     fun dispose() {
-        if (::preview.isInitialized) preview.dispose()
+        previews.forEach { it.dispose() }
+        previews.clear()
     }
 }
 
@@ -1619,7 +1565,7 @@ internal class GradientEditor(
     }
 
     private fun getColorAtPosition(position: Float): Color {
-        if (stops.isEmpty()) return Color.WHITE
+        if (stops.isEmpty()) return JBColor.WHITE
         if (stops.size == 1) return intToColor(stops[0].color)
 
         // Find surrounding stops
@@ -1641,7 +1587,7 @@ internal class GradientEditor(
         val g = (c1.green + (c2.green - c1.green) * t).toInt()
         val b = (c1.blue + (c2.blue - c1.blue) * t).toInt()
         val a = (c1.alpha + (c2.alpha - c1.alpha) * t).toInt()
-        return Color(r, g, b, a)
+        return JBColor(Color(r, g, b, a), Color(r, g, b, a))
     }
 
     private fun addStop(position: Float, color: Color) {
@@ -1687,7 +1633,7 @@ internal class GradientEditor(
             var x = 0
             while (x < width) {
                 val isEven = ((x / tileSize) + (y / tileSize)) % 2 == 0
-                g2d.color = if (isEven) Color(200, 200, 200) else Color(230, 230, 230)
+                g2d.color = if (isEven) JBColor(0xC8C8C8, 0xC8C8C8) else JBColor(0xE6E6E6, 0xE6E6E6)
                 g2d.fillRect(x, y, tileSize, tileSize)
                 x += tileSize
             }
@@ -1714,7 +1660,7 @@ internal class GradientEditor(
         }
 
         // Draw border
-        g2d.color = JBColor(Color(180, 180, 180), Color(100, 100, 100))
+        g2d.color = JBColor(0xB4B4B4, 0x646464)
         g2d.draw(trackRect)
 
         // Draw handles
@@ -1724,11 +1670,11 @@ internal class GradientEditor(
             val isSelected = selectedStopIndex == i
 
             // Handle background
-            g2d.color = if (isSelected) JBColor(Color(0, 120, 215), Color(0, 120, 215)) else Color.WHITE
+            g2d.color = if (isSelected) JBColor(0x0078D7, 0x0078D7) else JBColor.WHITE
             g2d.fillOval(handleX - handleRadius, handleCenterY - handleRadius, handleRadius * 2, handleRadius * 2)
 
             // Handle border
-            g2d.color = if (isSelected) Color.WHITE else JBColor(Color(180, 180, 180), Color(100, 100, 100))
+            g2d.color = if (isSelected) JBColor.WHITE else JBColor(0xB4B4B4, 0x646464)
             g2d.stroke = if (isSelected) BasicStroke(2f) else BasicStroke(1f)
             g2d.drawOval(handleX - handleRadius, handleCenterY - handleRadius, handleRadius * 2, handleRadius * 2)
 
@@ -1740,18 +1686,16 @@ internal class GradientEditor(
     }
 
     private fun intToColor(argb: Int): Color {
-        return Color(
-            (argb shr 16) and 0xFF,
-            (argb shr 8) and 0xFF,
-            argb and 0xFF,
-            (argb shr 24) and 0xFF
+        return JBColor(
+            Color((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb shr 24) and 0xFF),
+            Color((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb shr 24) and 0xFF)
         )
     }
 }
 
 // Custom color swatch panel (not a JButton)
 internal class ColorSwatchPanel : JPanel() {
-    var color: Color = Color.WHITE
+    var color: Color = JBColor.WHITE
         set(value) {
             field = value
             repaint()
@@ -1764,7 +1708,7 @@ internal class ColorSwatchPanel : JPanel() {
         maximumSize = Dimension(32, 24)
         minimumSize = Dimension(32, 24)
         isOpaque = true
-        border = JBUI.Borders.customLine(JBColor(Color(180, 180, 180), Color(100, 100, 100)))
+        border = JBUI.Borders.customLine(JBColor(0xB4B4B4, 0x646464))
 
         addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
@@ -1793,7 +1737,7 @@ internal class ColorSwatchPanel : JPanel() {
             var x = 0
             while (x < width) {
                 val isEven = ((x / tileSize) + (y / tileSize)) % 2 == 0
-                g2d.color = if (isEven) Color(200, 200, 200) else Color(230, 230, 230)
+                g2d.color = if (isEven) JBColor(0xC8C8C8, 0xC8C8C8) else JBColor(0xE6E6E6, 0xE6E6E6)
                 g2d.fillRect(x, y, tileSize, tileSize)
                 x += tileSize
             }
@@ -1805,7 +1749,7 @@ internal class ColorSwatchPanel : JPanel() {
         g2d.fillRect(0, 0, width, height)
 
         // Draw border
-        g2d.color = JBColor(Color(180, 180, 180), Color(100, 100, 100))
+        g2d.color = JBColor(0xB4B4B4, 0x646464)
         g2d.drawRect(0, 0, width - 1, height - 1)
     }
 }

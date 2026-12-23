@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><title>Bracket Block sample</title></head>
+<body>
+  <main class="card" data-single='single' data-angle="1 &lt; 2 &gt; 0">
+    <h1>Nested HTML elements</h1>
+    <p>Text inside a tag body is the highlighted scope.</p>
+    <ul><li>one</li><li>two</li></ul>
+    <p>(parentheses) [square brackets] {curly braces} &lt;angle brackets&gt;</p>
+    <p>'single quotes' "double quotes" """triple quotes""" `backticks`</p>
+    <script>
+      const item = { name: 'sample', values: [1, 2] };
+      const compared = item.values[0] < 2 && item.values[0] > -1;
+      const template = `multiline
+      template literal`;
+      console.log((compared), template, item.name);
+    </script>
+  </main>
+</body>
+</html>

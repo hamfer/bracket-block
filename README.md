@@ -8,6 +8,7 @@
 <p><b>Bracket Block</b> highlights the nested code block (brackets, braces, parentheses, or quotes) that contains the caret, making scope boundaries visible at a glance.</p>
 <ul>
   <li>Highlights the innermost matching bracket pair and its full visual-line scope, including multiline and folded blocks</li>
+  <li>Language-aware matching for Java, Kotlin, JavaScript/TypeScript, React, Vue, HTML, XML, JSON, YAML, TOML, Python, PHP, SQL, C, C++, C#, Rust, Ruby, Scala, CSS, Go, Groovy and Markdown</li>
   <li>Customizable background (solid or multi-stop gradient) and border (solid or gradient, with solid, dashed, dotted, dash-dot, or long-dash styles)</li>
   <li>Smooth animations when the highlight moves between blocks or appears/disappears: configurable speed (0.1x–3x) and easing curve (linear, ease in, ease out, ease in-out)</li>
   <li>Per-language symbol toggles so you can enable only the brackets, braces, or quotes you care about</li>
@@ -36,10 +37,28 @@
 
 ### Languages and symbols
 
-- **Java** — parentheses, brackets, braces, angle brackets, single/double quotes, multiline strings (`"""`)
-- **Kotlin** — parentheses, brackets, braces, angle brackets, single/double quotes, multiline strings (`"""`)
-- **JavaScript / TypeScript** (when the JetBrains JavaScript plugin is installed) — parentheses, brackets, braces, angle brackets, single/double quotes, backtick template literals
-- **Default** — a fallback listener for all other languages, highlighting parentheses, brackets, braces, angle brackets, and single/double quotes on one line
+Per-language listeners resolve symbols through each language's PSI when its plugin is installed, and fall back to the default lexer-based listener otherwise:
+
+| Language | Symbols |
+|----------|---------|
+| Java | `( )`, `[ ]`, `{ }`, `< >`, `' '`, `" "`, `""" """` (text blocks) |
+| Kotlin | `( )`, `[ ]`, `{ }`, `< >`, `' '`, `" "`, `""" """`, `` ` ` `` |
+| JavaScript / TypeScript | `( )`, `[ ]`, `{ }`, `< >` (generics/JSX), `' '`, `" "`, `` ` ` `` template literals |
+| React (JSX/TSX) | JS/TS symbols plus JSX tag bodies |
+| Vue (SFC) | template/script/style tag bodies, embedded TS/JS symbols, attribute quotes |
+| HTML / XML | `< >` tags, tag bodies (`xml_body`), attribute quotes, embedded JS symbols |
+| JSON / YAML / TOML | brackets, braces, quoted / multiline strings |
+| Python | `( )`, `[ ]`, `{ }`, `' '`, `" "`, `""" """` |
+| PHP | `( )`, `[ ]`, `{ }`, quotes, backticks |
+| SQL | `( )`, `[ ]`, `{ }`, `' '`, `" "` |
+| C / C++ / C# | `( )`, `[ ]`, `{ }`, `< >` generics, quotes, raw/multiline strings |
+| Rust | `( )`, `[ ]`, `{ }`, `< >` generics, closure pipes `| |`, quotes, raw strings |
+| Ruby | `( )`, `[ ]`, `{ }`, `' '`, `" "`, backticks, heredocs (`<<~TEXT` … `TEXT`) |
+| Scala / Groovy | brackets, braces, quotes, multiline strings, generics |
+| CSS | `( )`, `[ ]`, `{ }`, `' '`, `" "` |
+| Go | `( )`, `[ ]`, `{ }`, `' '`, `" "`, backtick raw strings |
+| Markdown | `( )`, `[ ]`, quotes, inline code / fences |
+| Default (all other languages) | `( )`, `[ ]`, `{ }`, `< >`, `' '`, `" "` on one line, plus a text-level delimiter fallback for custom file types |
 
 Each installed language can toggle symbol categories independently in settings.
 
@@ -68,13 +87,13 @@ Open <kbd>Settings/Preferences</kbd>, search for **Bracket Block**, and configur
 - **Border** — enable border, choose solid/gradient mode, colours/stops, angle, width, corner arc, style, and dash/dot gaps
 - **Animation** — enable animation, speed multiplier, and easing curve
 - **Highlight** — exclude braces, exclude indent when braces are trimmed, only multiline, remove highlight when empty
-- **Languages** — per-language symbol category checkboxes
+- **Languages** — tabbed per-language symbol category checkboxes
 - A live code preview reflects changes before you apply them
 
 ## Compatibility
 
 - IntelliJ IDEA Community/Ultimate and other JetBrains IDEs based on the IntelliJ Platform
-- Since build `223`, targeting platform `2025.1.1`
+- Since build `223`, targeting platform `2025.1.1` (`IU`)
 - Kotlin 2.1.20, JVM 17
 
 ## Development
@@ -90,11 +109,14 @@ Open <kbd>Settings/Preferences</kbd>, search for **Bracket Block**, and configur
 # Build the plugin distribution
 ./gradlew buildPlugin
 
+# Build without launching the searchable-options IDE (when another IDEA instance is open)
+./gradlew buildPlugin -x buildSearchableOptions
+
 # Run a sandbox IDE with the plugin installed
 ./gradlew runIde
 ```
 
-See [`CLAUDE.md`](CLAUDE.md) for architecture details and rendering/animation internals.
+See [`AGENTS.md`](AGENTS.md) for architecture details, language-listener guidelines and rendering/animation internals.
 
 ---
 
