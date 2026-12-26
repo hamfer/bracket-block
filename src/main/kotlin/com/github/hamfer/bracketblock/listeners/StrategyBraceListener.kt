@@ -75,7 +75,7 @@ open class StrategyBraceListener(
     /** Language id used to look up persisted settings. */
     open val settingsLanguageId: String get() = symbolSettings.languageId
 
-    protected fun currentState(): PluginSettingsState = context.currentState()
+    private fun currentState(): PluginSettingsState = context.currentState()
 
     override fun findClosestBracePair(offset: Int): BracePair? {
         if (offset < 0 || offset > editor.document.textLength) return null

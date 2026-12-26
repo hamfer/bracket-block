@@ -15,9 +15,9 @@ import com.intellij.psi.PsiFile
 class PsiDelimiterStrategy(
     private val context: ListenerContext,
     private val pairs: Map<String, List<Pair<String, String>>>,
-    private val anglePairAncestorMarkers: Set<String> = emptySet(),
+    anglePairAncestorMarkers: Set<String> = emptySet(),
     private val tagPairTargets: Set<String> = emptySet(),
-    private val pairAncestorMarkers: Map<String, Set<String>> = emptyMap()
+    pairAncestorMarkers: Map<String, Set<String>> = emptyMap()
 ) : PairStrategy {
 
     private data class IndexedPair(
@@ -73,8 +73,6 @@ class PsiDelimiterStrategy(
                 // suffix, so look them up by the bare token name.
                 val leftLookup = leftKey.substringAfterLast(':')
                 val rightLookup = rightKey.substringAfterLast(':')
-                val sameTextPair = byText && leftKey == rightKey &&
-                    leftKey.isNotEmpty() && leftKey[0] !in QUOTE_CHARS
                 // A same-name PSI_TEXT spec can be backed by several aliases (e.g. XML_TAG
                 // and HTML_TAG); each alias contributes its own structured pairs.
                 if (byText && leftName == rightName) {
@@ -90,7 +88,7 @@ class PsiDelimiterStrategy(
                     }
                     continue
                 }
-                if (leftName == rightName && !sameTextPair) continue
+                if (leftName == rightName) continue
                 val leftLeaves = if (byText) data.leavesByText[leftKey].orEmpty() else data.leavesByName[leftLookup].orEmpty()
                 val rightLeaves = if (byText) data.leavesByText[rightKey].orEmpty() else data.leavesByName[rightLookup].orEmpty()
                 if (leftLeaves.isEmpty() || rightLeaves.isEmpty()) continue
@@ -175,6 +173,5 @@ class PsiDelimiterStrategy(
         private const val PSI_PREFIX = "PSI:"
         private const val PSI_TEXT_PREFIX = "PSI_TEXT:"
         private val STRING_CATEGORIES = setOf("single_quotes", "double_quotes", "triple_quotes", "triple_single_quotes", "backticks")
-        private val QUOTE_CHARS = charArrayOf('"', '\'', '`')
     }
 }

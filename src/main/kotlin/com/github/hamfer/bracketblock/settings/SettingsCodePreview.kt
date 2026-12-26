@@ -112,7 +112,7 @@ class SettingsCodePreview(
     private val sample: PreviewSample? = null
 ) : Disposable {
 
-    val languageCombo = ComboBox(PreviewSample.installed.toTypedArray())
+    private val languageCombo = ComboBox(PreviewSample.installed.toTypedArray())
 
     private val editorContainer = JPanel(BorderLayout())
     private val panel: JPanel = object : JPanel(BorderLayout()) {

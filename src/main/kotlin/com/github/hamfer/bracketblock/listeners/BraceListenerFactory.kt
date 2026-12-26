@@ -12,7 +12,7 @@ import com.intellij.psi.PsiFile
  * There is no language→listener map: every listener declares the languages it handles
  * ([BraceListenerMeta.supportedLanguages]) and knows how to build itself
  * ([BraceListenerMeta.create]). Adding a language means adding one entry to
- * [listeners] — nothing else changes.
+ * [listenerMetas] — nothing else changes.
  *
  * A listener is only used when one of its languages is registered in the running IDE.
  * JavaScript and TypeScript, for example, need a JetBrains IDE with the JavaScript

@@ -38,8 +38,6 @@ class DocumentPsiContext(
         return parsed
     }
 
-    fun documentText(): CharSequence = editor.document.immutableCharSequence
-
     fun isInComment(file: PsiFile, offset: Int): Boolean {
         var element: PsiElement? = file.findElementAt(
             offset.coerceIn(0, (editor.document.textLength - 1).coerceAtLeast(0))
@@ -69,9 +67,8 @@ class DocumentPsiContext(
         while (i < length) {
             val c = text[i]
             if (c == '\'' || c == '"' || c == '`') {
-                val quote = c
-                val triple = i + 2 < length && text[i + 1] == quote && text[i + 2] == quote
-                val delimiter = if (triple) quote.toString().repeat(3) else quote.toString()
+                val triple = i + 2 < length && text[i + 1] == c && text[i + 2] == c
+                val delimiter = if (triple) c.toString().repeat(3) else c.toString()
                 i += delimiter.length
                 while (i < length) {
                     if (text.startsWith(delimiter, i)) { i += delimiter.length; break }
@@ -123,7 +120,7 @@ class DocumentPsiContext(
         return -1
     }
 
-    fun collectLeaves(file: PsiFile): List<PsiElement> {
+    private fun collectLeaves(file: PsiFile): List<PsiElement> {
         val result = ArrayList<PsiElement>()
         file.accept(object : PsiRecursiveElementWalkingVisitor() {
             override fun visitElement(element: PsiElement) {
@@ -136,7 +133,7 @@ class DocumentPsiContext(
         return result.sortedBy { it.textRange.startOffset }
     }
 
-    fun collectElements(file: PsiFile): List<PsiElement> {
+    private fun collectElements(file: PsiFile): List<PsiElement> {
         val result = ArrayList<PsiElement>()
         file.accept(object : PsiRecursiveElementWalkingVisitor() {
             override fun visitElement(element: PsiElement) {
@@ -163,7 +160,6 @@ class DocumentPsiContext(
         val leaves = collectLeaves(file)
         val elements = collectElements(file)
         val data = PsiData(
-            leaves = leaves,
             leavesByName = leaves.groupBy(::elementTypeName),
             leavesByText = leaves.groupBy { it.text },
             elements = elements
@@ -175,7 +171,6 @@ class DocumentPsiContext(
     }
 
     class PsiData(
-        val leaves: List<PsiElement>,
         val leavesByName: Map<String, List<PsiElement>>,
         val leavesByText: Map<String, List<PsiElement>>,
         val elements: List<PsiElement>

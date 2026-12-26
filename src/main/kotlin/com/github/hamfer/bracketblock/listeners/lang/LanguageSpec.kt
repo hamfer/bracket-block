@@ -2,7 +2,6 @@ package com.github.hamfer.bracketblock.listeners.lang
 
 import com.github.hamfer.bracketblock.listeners.BraceListener
 import com.github.hamfer.bracketblock.listeners.BraceListenerMeta
-import com.github.hamfer.bracketblock.listeners.PairStrategy
 import com.github.hamfer.bracketblock.listeners.PairStrategyFactory
 import com.github.hamfer.bracketblock.listeners.StrategyBraceListener
 import com.github.hamfer.bracketblock.settings.LanguageSymbolSettings
@@ -32,24 +31,11 @@ data class LanguageSpec(
     val commentMarkers: List<Pair<String, String>> = emptyList(),
     val extraStrategyFactories: List<PairStrategyFactory> = emptyList()
 ) {
-    val stringCategories: Set<String>
-        get() = pairs.keys.filter { it in STRING_CATEGORY_IDS }.toSet()
-
     val settings: LanguageSymbolSettings = LanguageSymbolSettings(
         languageId,
         displayName,
         pairs.keys.map { id -> SymbolCategory(id, categoryLabels[id] ?: categoryLabel(id)) }
     )
-
-    fun allowsMultiline(categoryId: String): Boolean = categoryId in multilineCategories
-
-    fun categoryForQuoteChar(quoteChar: Char): String? = when (quoteChar) {
-        '\u0000' -> "triple_quotes".takeIf { it in pairs }
-        '\'' -> "single_quotes".takeIf { it in pairs }
-        '"' -> "double_quotes".takeIf { it in pairs }
-        '`' -> "backticks".takeIf { it in pairs }
-        else -> null
-    }
 
     private fun categoryLabel(id: String): String = when (id) {
         "parentheses" -> "Parenthesis ( )"
@@ -67,16 +53,9 @@ data class LanguageSpec(
         else -> id.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 
-    companion object {
-        private val STRING_CATEGORY_IDS = setOf(
-            "single_quotes", "double_quotes", "triple_quotes", "triple_single_quotes", "backticks"
-        )
-    }
 }
 
-/** Standard PSI strategy composition; custom specs may override [LanguageSpec.strategyFactories]. */
-internal fun defaultPsiStrategies(): List<PairStrategyFactory>? = null
-
+/** Standard PSI strategy composition; custom specs may override [LanguageSpec.extraStrategyFactories]. */
 internal fun languageSpec(
     languageId: String,
     displayName: String,

@@ -9,7 +9,7 @@ import com.github.hamfer.bracketblock.listeners.PairStrategy
 import com.intellij.openapi.editor.ex.EditorEx
 
 /** Token-stream string strategy used by the fallback listener. */
-class TokenStringStrategy(private val context: ListenerContext) : PairStrategy {
+class TokenStringStrategy : PairStrategy {
     override fun findCandidates(context: ListenerContext, offset: Int): Sequence<PairCandidate> {
         val fileText = context.documentText()
         if (fileText.isEmpty()) return emptySequence()

@@ -109,10 +109,10 @@ object HighlightGeometryCalculator {
             extractBraceTextWithStart(document, end - 1, false)
         // For tag pairs (<title> .. </title>) the delimiter is the whole tag, not the
         // single bracket character extracted from the range edges.
-        val openingBraceText = displayLeftBrace?.takeIf { _tagLike(it) } ?: extractedLeft
+        val openingBraceText = displayLeftBrace?.takeIf { tagLike(it) } ?: extractedLeft
         val closingBraceText: String
         val closingBraceStartOffset: Int
-        if (displayRightBrace != null && _tagLike(displayRightBrace)) {
+        if (displayRightBrace != null && tagLike(displayRightBrace)) {
             closingBraceText = displayRightBrace
             closingBraceStartOffset = end - displayRightBrace.length
         } else {
@@ -357,6 +357,6 @@ object HighlightGeometryCalculator {
         return i
     }
 
-    private fun _tagLike(text: String): Boolean =
+    private fun tagLike(text: String): Boolean =
         text.length >= 2 && text.startsWith("<") && text.endsWith(">")
 }

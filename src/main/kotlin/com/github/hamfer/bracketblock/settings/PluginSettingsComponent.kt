@@ -37,15 +37,11 @@ class PluginSettingsComponent {
 
     /** Kept for configurable/tests; keyed by "$languageId/$categoryId". */
     internal val categoryCheckBoxes = mutableMapOf<String, JBCheckBox>()
-    internal val languageTabs: JBTabs get() = tabs
     internal val languageTabTitles: List<String> get() = tabs.tabs.map { it.coloredText.texts.joinToString("") }
     internal val languageTabCount: Int get() = tabs.tabCount
     internal fun previewFor(languageId: String): SettingsCodePreview? = languagePreviews[languageId]
     private lateinit var tabs: JBTabs
 
-    companion object {
-        private val SETTINGS_PANEL_WIDTH: Int = JBUI.scale(460)
-    }
     private val borderColorSwatch = ColorSwatchPanel()
     private val backgroundStartColorSwatch = ColorSwatchPanel()
     private var currentBorderColor: Color = JBColor.WHITE

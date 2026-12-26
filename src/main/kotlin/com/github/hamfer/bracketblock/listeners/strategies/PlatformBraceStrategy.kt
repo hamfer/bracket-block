@@ -17,8 +17,7 @@ import com.intellij.psi.tree.IElementType
  */
 class PlatformBraceStrategy(
     private val context: ListenerContext,
-    private val tokenPairs: Map<String, List<Pair<String, String>>>,
-    private val multilineCategories: Set<String> = emptySet()
+    private val tokenPairs: Map<String, List<Pair<String, String>>>
 ) : PairStrategy {
 
     private val languageBracePairs: List<Pair<IElementType, IElementType>> by lazy {

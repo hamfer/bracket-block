@@ -76,7 +76,7 @@ class HighlightRenderer(
          * times per caret move (listener prepare + caret listener prepare + repaint);
          * for a huge block each scan walks thousands of visual lines.
          */
-        fun targetRects(editor: Editor, startOffset: Int, endOffset: Int, settings: PluginSettingsState): List<HighlightRect> =
+        private fun targetRects(editor: Editor, startOffset: Int, endOffset: Int, settings: PluginSettingsState): List<HighlightRect> =
             targetRects(editor, startOffset, endOffset, settings, null as BracePair?)
 
         fun targetRects(
@@ -174,7 +174,7 @@ class HighlightRenderer(
         }
 
         /** Effective settings; xml_body follows the user's exclude toggle like any other category. */
-        fun effectiveSettings(settings: PluginSettingsState, categoryId: String?): PluginSettingsState = settings
+        private fun effectiveSettings(settings: PluginSettingsState, categoryId: String?): PluginSettingsState = settings
 
         /** Drops cached geometry (called on plugin unload so no document references survive). */
         internal fun clearCaches() {

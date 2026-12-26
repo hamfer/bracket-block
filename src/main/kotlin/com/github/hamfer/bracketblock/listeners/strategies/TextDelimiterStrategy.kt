@@ -5,7 +5,6 @@ import com.github.hamfer.bracketblock.listeners.ListenerContext
 import com.github.hamfer.bracketblock.listeners.PairCandidate
 import com.github.hamfer.bracketblock.listeners.PairPriority
 import com.github.hamfer.bracketblock.listeners.PairStrategy
-import com.intellij.openapi.editor.Editor
 
 /**
  * Text-level delimiter fallback for file types without a usable PSI/lexer brace matcher.
