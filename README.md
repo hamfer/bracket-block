@@ -93,7 +93,7 @@ Open <kbd>Settings/Preferences</kbd>, search for **Bracket Block**, and configur
 ## Compatibility
 
 - IntelliJ IDEA Community/Ultimate and other JetBrains IDEs based on the IntelliJ Platform
-- Since build `223`, targeting platform `2025.1.1` (`IU`)
+- Since build `231`, targeting platform `2025.1.1` (`IU`)
 - Kotlin 2.1.20, JVM 17
 
 ## Development
@@ -117,6 +117,10 @@ Open <kbd>Settings/Preferences</kbd>, search for **Bracket Block**, and configur
 ```
 
 See [`AGENTS.md`](AGENTS.md) for architecture details, language-listener guidelines and rendering/animation internals.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
 
 ---
 
