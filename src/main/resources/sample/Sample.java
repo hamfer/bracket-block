@@ -1,7 +1,7 @@
 /*
  * Bracket Block - Java sample.
  *
- * Every element type the JavaBraceListener highlights appears here:
+ * Every brace and string kind appears here:
  *   parentheses ( )        LPARENTH / RPARENTH
  *   square brackets [ ]    LBRACKET / RBRACKET
  *   curly braces { }       LBRACE / RBRACE
@@ -9,6 +9,7 @@
  *   single quotes ' '      CHAR_LITERAL
  *   double quotes " "      STRING_LITERAL
  *   triple quotes """ """  TEXT_BLOCK_LITERAL
+ *   backticks ` `          Java has no backtick literal
  */
 package sample;
 

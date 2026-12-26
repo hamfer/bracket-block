@@ -1,5 +1,6 @@
 package com.github.hamfer.bracketblock.listeners
 
+import com.github.hamfer.bracketblock.listeners.lang.*
 import com.github.hamfer.bracketblock.settings.LanguageSymbolSettings
 import com.intellij.lang.Language
 import com.intellij.openapi.editor.Editor
@@ -11,7 +12,7 @@ import com.intellij.psi.PsiFile
  * There is no language→listener map: every listener declares the languages it handles
  * ([BraceListenerMeta.supportedLanguages]) and knows how to build itself
  * ([BraceListenerMeta.create]). Adding a language means adding one entry to
- * [listeners] — nothing else changes.
+ * [listenerMetas] — nothing else changes.
  *
  * A listener is only used when one of its languages is registered in the running IDE.
  * JavaScript and TypeScript, for example, need a JetBrains IDE with the JavaScript
@@ -21,10 +22,30 @@ import com.intellij.psi.PsiFile
 object BraceListenerFactory {
 
     /** Every listener, most specific first. The fallback is not listed; it is implicit. */
-    private val listeners: List<BraceListenerMeta> = listOf(
+    internal val listenerMetas: List<BraceListenerMeta> = listOf(
         JavaBraceListener.Companion,
         KotlinBraceListener.Companion,
-        JavaScriptTypeScriptBraceListener.Companion
+        HtmlBraceListener.Companion,
+        XmlBraceListener.Companion,
+        JsonBraceListener.Companion,
+        YamlBraceListener.Companion,
+        TomlBraceListener.Companion,
+        PythonBraceListener.Companion,
+        PhpBraceListener.Companion,
+        SqlBraceListener.Companion,
+        CBraceListener.Companion,
+        CppBraceListener.Companion,
+        CSharpBraceListener.Companion,
+        RustBraceListener.Companion,
+        RubyBraceListener.Companion,
+        ScalaBraceListener.Companion,
+        CssBraceListener.Companion,
+        GoBraceListener.Companion,
+        GroovyBraceListener.Companion,
+        MarkdownBraceListener.Companion,
+        JavaScriptTypeScriptBraceListener.Companion,
+        ReactBraceListener.Companion,
+        VueBraceListener.Companion
     )
 
     /**
@@ -32,17 +53,24 @@ object BraceListenerFactory {
      * persistence view: a language that is not installed keeps its stored flags.
      */
     val allSymbolSettings: List<LanguageSymbolSettings> =
-        listeners.map { it.symbolSettings } + DefaultBraceListener.symbolSettings
+        listenerMetas.map { it.symbolSettings } + DefaultBraceListener.symbolSettings
 
     /** The groups the settings UI offers: installed languages only, default always last. */
     val availableSymbolSettings: List<LanguageSymbolSettings>
-        get() = listeners.filter { isInstalled(it) }.map { it.symbolSettings } +
+        get() = listenerMetas.filter { isInstalled(it) }.map { it.symbolSettings } +
             DefaultBraceListener.symbolSettings
 
     fun createListener(editor: Editor, psiFile: PsiFile?): BraceListener {
+        val extension = psiFile?.name?.substringAfterLast('.', "")?.lowercase()
+        if (extension in setOf("jsx", "tsx") && isInstalled(ReactBraceListener.Companion)) {
+            return ReactBraceListener(editor, psiFile)
+        }
+        if (extension == "vue" && isInstalled(VueBraceListener.Companion)) {
+            return VueBraceListener(editor, psiFile)
+        }
         val languageId = psiFile?.language?.id
         if (languageId != null) {
-            listeners.firstOrNull { meta ->
+            listenerMetas.firstOrNull { meta ->
                 isInstalled(meta) && meta.supportedLanguages.any { languageIdMatches(languageId, it) }
             }?.let { return it.create(editor, psiFile) }
         }

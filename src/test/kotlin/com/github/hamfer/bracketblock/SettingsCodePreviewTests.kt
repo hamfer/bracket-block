@@ -11,23 +11,21 @@ import com.intellij.util.ui.UIUtil
 /** The live preview panel in the settings dialog. */
 class SettingsCodePreviewTests : BasePlatformTestCase() {
 
-    fun testPreviewStartsFromSampleAndSwitchesLanguages() {
+    fun testLanguageTabShowsItsOwnFixedSample() {
         val configurable = PluginSettingsConfigurable()
         try {
             configurable.createComponent()
-            val preview = configurable.pluginSettingsComponent!!.preview
-            val editor = preview.getEditor()
+            val component = configurable.pluginSettingsComponent!!
+            val javaPreview = component.previewFor("java")
+            assertNotNull("java tab preview exists", javaPreview)
+            val editor = javaPreview!!.getEditor()
             assertNotNull("preview editor is created", editor)
             assertTrue(
-                "Java sample content is shown by default",
+                "Java sample content is shown",
                 editor!!.document.text.contains("class ")
             )
-
-            preview.languageCombo.selectedItem = PreviewSample.ALL.first { it.fileName == "Sample.txt" }
-            UIUtil.dispatchAllInvocationEvents()
-            val txt = preview.getEditor()!!.document.text
-            assertTrue("switching language loads the selected sample", txt.isNotEmpty())
-            assertFalse("switching language replaces the previous sample", txt.contains("class "))
+            assertEquals("Preview — Java", PreviewSample.forLanguage("java").displayName.let { "Preview — $it" })
+            assertEquals("General", component.languageTabTitles.first())
         } finally {
             configurable.disposeUIResources()
         }
@@ -37,7 +35,7 @@ class SettingsCodePreviewTests : BasePlatformTestCase() {
         val first = PluginSettingsConfigurable()
         try {
             first.createComponent()
-            val editor = first.pluginSettingsComponent!!.preview.getEditor()!!
+            val editor = first.pluginSettingsComponent!!.previewFor("default")!!.getEditor()!!
             setText(editor.document, "edited preview")
             assertEquals("edited preview", editor.document.text)
         } finally {
@@ -47,7 +45,7 @@ class SettingsCodePreviewTests : BasePlatformTestCase() {
         val second = PluginSettingsConfigurable()
         try {
             second.createComponent()
-            val editor = second.pluginSettingsComponent!!.preview.getEditor()!!
+            val editor = second.pluginSettingsComponent!!.previewFor("default")!!.getEditor()!!
             assertFalse("reopening settings restores the sample", editor.document.text == "edited preview")
         } finally {
             second.disposeUIResources()
@@ -59,11 +57,11 @@ class SettingsCodePreviewTests : BasePlatformTestCase() {
         try {
             configurable.createComponent()
             val component = configurable.pluginSettingsComponent!!
-            val editor = component.preview.getEditor()!!
+            val editor = component.previewFor("default")!!.getEditor()!!
             val original = editor.document.text
             setText(editor.document, "changed")
             configurable.reset()
-            assertEquals(original, component.preview.getEditor()!!.document.text)
+            assertEquals(original, component.previewFor("default")!!.getEditor()!!.document.text)
         } finally {
             configurable.disposeUIResources()
         }
@@ -80,7 +78,7 @@ class SettingsCodePreviewTests : BasePlatformTestCase() {
         try {
             configurable.createComponent()
             val component = configurable.pluginSettingsComponent!!
-            val editor = component.preview.getEditor()!!
+            val editor = component.previewFor("default")!!.getEditor()!!
             UIUtil.dispatchAllInvocationEvents()
 
             val before = editor.markupModel.allHighlighters.size
@@ -102,7 +100,7 @@ class SettingsCodePreviewTests : BasePlatformTestCase() {
             configurable.createComponent()
             val component = configurable.pluginSettingsComponent!!
             component.enableAnimation.isSelected = true
-            val editor = component.preview.getEditor()!!
+            val editor = component.previewFor("default")!!.getEditor()!!
             val text = "(first) middle"
             setText(editor.document, text)
             UIUtil.dispatchAllInvocationEvents()
@@ -126,6 +124,39 @@ class SettingsCodePreviewTests : BasePlatformTestCase() {
             assertTrue("returning to the block animates in", animator.isAnimating)
         } finally {
             configurable.disposeUIResources()
+        }
+    }
+
+    fun testLanguageTabsEditCategoriesAndApplyResets() {
+        val state = PluginSettings.getInstance().state
+        val previous = state.copy(
+            borderGradientStops = state.borderGradientStops.toMutableList(),
+            gradientStops = state.gradientStops.toMutableList(),
+            languageSymbolsEnabled = state.languageSymbolsEnabled.mapValues { it.value.toMutableMap() }.toMutableMap()
+        )
+        val configurable = PluginSettingsConfigurable()
+        try {
+            configurable.createComponent()
+            val component = configurable.pluginSettingsComponent!!
+            assertEquals("General", component.languageTabTitles.first())
+            assertTrue("language tabs follow General", component.languageTabCount > 1)
+            assertNotNull("java tab preview exists", component.previewFor("java"))
+
+            val javaCheckbox = component.categoryCheckBoxes["java/parentheses"]
+            assertNotNull("java parentheses checkbox exists", javaCheckbox)
+            assertFalse("no pending changes initially", configurable.isModified())
+            javaCheckbox!!.isSelected = false
+            assertTrue("category change marks configurable modified", configurable.isModified())
+            configurable.apply()
+            assertFalse("java parentheses persisted off", state.isCategoryEnabled(
+                com.github.hamfer.bracketblock.listeners.lang.JavaBraceListener.Companion.symbolSettings, "parentheses"))
+
+            configurable.reset()
+            assertFalse("reset restores the persisted checkbox value", javaCheckbox.isSelected)
+            assertFalse("no pending changes after reset", configurable.isModified())
+        } finally {
+            configurable.disposeUIResources()
+            PluginSettings.getInstance().loadState(previous)
         }
     }
 

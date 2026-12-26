@@ -5,17 +5,13 @@ import com.github.hamfer.bracketblock.highlighter.render.HighlightPaintLine
 import com.github.hamfer.bracketblock.listeners.BracketBlockCaretListener
 import com.github.hamfer.bracketblock.settings.PluginSettings
 import com.github.hamfer.bracketblock.settings.PluginSettingsState
-import com.intellij.ide.highlighter.XmlFileType
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.editor.VisualPosition
 import com.intellij.openapi.fileTypes.PlainTextFileType
-import com.intellij.psi.xml.XmlFile
 import com.intellij.testFramework.TestDataPath
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.intellij.util.PsiErrorElementUtil
 import com.intellij.util.ui.UIUtil
-import java.io.File
 
 @TestDataPath("\$CONTENT_ROOT/src/sample/testData")
 class GeneralPluginTests : BasePlatformTestCase() {

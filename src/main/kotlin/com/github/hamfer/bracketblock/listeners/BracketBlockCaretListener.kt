@@ -1,5 +1,6 @@
 package com.github.hamfer.bracketblock.listeners
 
+import com.github.hamfer.bracketblock.brace.bracketCategoryId
 import com.github.hamfer.bracketblock.highlighter.BracketBlockHighlighter
 import com.github.hamfer.bracketblock.highlighter.render.HighlightAnimator
 import com.github.hamfer.bracketblock.highlighter.render.HighlightRenderer
@@ -110,6 +111,15 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
                 application.invokeLater { activeListeners.forEach { it.refresh() } }
             }
         }
+
+        /** Detaches every live editor listener, used when the plugin unloads/updates. */
+        internal fun disposeAllListeners() {
+            activeListeners.toList().forEach { listener ->
+                runCatching { listener.disposeInternal(forgetAnimator = true) }
+            }
+            activeListeners.clear()
+            HighlightAnimator.clearAll()
+        }
     }
 
     private val documentListener = object : DocumentListener {
@@ -124,6 +134,9 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
     }
 
     init {
+        // A second listener for the same editor would create duplicate highlighters and
+        // drive the same animator twice; the newest listener takes over.
+        activeListeners.filter { it.editor === editor && it !== this }.forEach { it.disposeForReplacement() }
         editor.caretModel.addCaretListener(this)
         editor.document.addDocumentListener(documentListener)
         activeListeners.add(this)
@@ -193,7 +206,10 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
         val key = newHighlighter.startOffset to newHighlighter.endOffset
         if (snap) {
             val state = PluginSettings.getInstance().state
-            val rects = HighlightRenderer.targetRects(editor, newHighlighter.startOffset, newHighlighter.endOffset, state)
+            val rects = HighlightRenderer.targetRects(
+                editor, newHighlighter.startOffset, newHighlighter.endOffset, state,
+                newHighlighter.bracketCategoryId
+            )
             animator.snapTo(key, rects)
             removeGhostHighlighter()
             editor.contentComponent.repaint()
@@ -203,7 +219,10 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
         // A new block replaces any fading ghost; prepare() turns a running fade into
         // an entrance from empty and also seeds the geometry for a move.
         val state = PluginSettings.getInstance().state
-        val rects = HighlightRenderer.targetRects(editor, newHighlighter.startOffset, newHighlighter.endOffset, state)
+        val rects = HighlightRenderer.targetRects(
+            editor, newHighlighter.startOffset, newHighlighter.endOffset, state,
+            newHighlighter.bracketCategoryId
+        )
         animator.prepare(key, rects, state.enableAnimation, state.animationSpeedScale, state.animationCurve)
         // Ghost ending inside prepare() may already have called removeGhostHighlighter;
         // make sure no stale marker survives when the new block has no geometry.
@@ -233,12 +252,23 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
     }
 
     override fun dispose() {
+        disposeInternal(forgetAnimator = true)
+    }
+
+    /** Detaches this listener while keeping the shared animator for its replacement. */
+    private fun disposeForReplacement() {
+        disposeInternal(forgetAnimator = false)
+    }
+
+    private fun disposeInternal(forgetAnimator: Boolean) {
         if (disposed) return
         disposed = true
         activeListeners.remove(this)
         editor.caretModel.removeCaretListener(this)
         editor.document.removeDocumentListener(documentListener)
-        HighlightAnimator.forget(editor)
+        if (forgetAnimator) {
+            HighlightAnimator.forget(editor)
+        }
         removeGhostHighlighter()
         if (!editor.isDisposed) {
             bracketBlockHighlighter.clearHighlight(highlighterList)

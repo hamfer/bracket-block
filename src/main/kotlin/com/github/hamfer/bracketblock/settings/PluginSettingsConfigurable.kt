@@ -53,12 +53,13 @@ class PluginSettingsConfigurable : Configurable, Configurable.NoScroll {
         val gradientAngleChanged = component.getGradientAngle() != state.gradientAngle
         val enableBackgroundChanged = component.isBackgroundEnabled() != state.enableBackground
         val excludeBracesChanged = component.excludeBracesFromHighlight.isSelected != state.excludeBracesFromHighlight
-        val excludeIndentChanged = component.excludeIndentWhenBracesTrimmed.isSelected != state.excludeIndentWhenBracesTrimmed
+        val excludeIndentChanged =
+            (state.excludeBracesFromHighlight && state.excludeIndentWhenBracesTrimmed) !=
+                (component.excludeBracesFromHighlight.isSelected && component.excludeIndentWhenBracesTrimmed.isSelected)
         val onlyMultilineChanged = component.onlyMultilineHighlight.isSelected != state.onlyMultilineHighlight
         val removeEmptyChanged = component.removeHighlightWhenEmpty.isSelected != state.removeHighlightWhenEmpty
 
         // Compare category checkbox states with the persisted per-category flags.
-        // Only installed languages have checkboxes; the rest are not shown.
         val symbolCategoriesChanged = BraceListenerFactory.availableSymbolSettings.any { lang ->
             lang.symbolCategories.any { category ->
                 component.categoryCheckBoxes["${lang.languageId}/${category.id}"]?.isSelected !=
@@ -107,16 +108,17 @@ class PluginSettingsConfigurable : Configurable, Configurable.NoScroll {
         state.animationSpeedScale = component.getAnimationSpeedScale()
         state.animationCurve = component.getAnimationCurve()
         state.excludeBracesFromHighlight = component.excludeBracesFromHighlight.isSelected
-        state.excludeIndentWhenBracesTrimmed = component.excludeIndentWhenBracesTrimmed.isSelected
+        state.excludeIndentWhenBracesTrimmed =
+            state.excludeBracesFromHighlight && component.excludeIndentWhenBracesTrimmed.isSelected
         state.onlyMultilineHighlight = component.onlyMultilineHighlight.isSelected
         state.removeHighlightWhenEmpty = component.removeHighlightWhenEmpty.isSelected
 
         // Apply symbol category settings - only persist the enabled state.
         // Languages without a checkbox (plugin not installed) keep their stored flags.
-        for (lang in BraceListenerFactory.availableSymbolSettings) {
-            for (category in lang.symbolCategories) {
-                val checkbox = component.categoryCheckBoxes["${lang.languageId}/${category.id}"] ?: continue
-                state.setCategoryEnabled(lang.languageId, category.id, checkbox.isSelected)
+        for ((languageId, _, symbolCategories) in BraceListenerFactory.availableSymbolSettings) {
+            for ((categoryId, _) in symbolCategories) {
+                val checkbox = component.categoryCheckBoxes["$languageId/$categoryId"] ?: continue
+                state.setCategoryEnabled(languageId, categoryId, checkbox.isSelected)
             }
         }
 
@@ -148,7 +150,9 @@ class PluginSettingsConfigurable : Configurable, Configurable.NoScroll {
         component.anglePicker?.setAngle(state.gradientAngle)
         component.borderAnglePicker?.setAngle(state.borderGradientAngle)
         component.excludeBracesFromHighlight.isSelected = state.excludeBracesFromHighlight
-        component.excludeIndentWhenBracesTrimmed.isSelected = state.excludeIndentWhenBracesTrimmed
+        component.excludeIndentWhenBracesTrimmed.isSelected =
+            state.excludeBracesFromHighlight && state.excludeIndentWhenBracesTrimmed
+        component.excludeIndentWhenBracesTrimmed.isEnabled = state.excludeBracesFromHighlight
         component.onlyMultilineHighlight.isSelected = state.onlyMultilineHighlight
         component.removeHighlightWhenEmpty.isSelected = state.removeHighlightWhenEmpty
 

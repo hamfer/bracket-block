@@ -1,0 +1,23 @@
+# YAML mapping, sequence, quoted and multiline scalar
+# All brace and string kinds: ( ) [ ] { } < > ' ' " " """ """ ` `
+app:
+  name: "Bracket Block"
+  enabled: true
+  tags: [plugin, editor]
+  parentheses: "(value)"
+  square_brackets: "[value]"
+  curly_braces: { key: value }
+  angle_brackets: "1 < 2 > 0"
+  single_quotes: 'single'
+  double_quotes: "double"
+  triple_quotes: |-
+    """triple"""
+  backticks: "`backtick`"
+  items:
+    - id: 1
+      title: 'first item'
+    - id: 2
+      title: second item
+  description: |
+    This is a multiline block scalar.
+    Its body may span multiple lines.

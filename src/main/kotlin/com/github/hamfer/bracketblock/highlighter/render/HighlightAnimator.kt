@@ -52,6 +52,14 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
             }
         }
 
+        /** Stops and drops every animator, used when the plugin unloads. */
+        internal fun clearAll() {
+            synchronized(animators) {
+                animators.values.forEach { it.stop() }
+                animators.clear()
+            }
+        }
+
         /**
          * One frame of the monitor the editor is shown on, so the glide runs at the
          * display's own refresh rate instead of a fixed frame rate. Falls back to

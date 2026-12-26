@@ -1,7 +1,7 @@
 Bracket Block - Default (no language) sample.
 
 The default listener is used for files without a language-specific listener.
-It recognizes these symbol categories:
+All brace and string kinds are shown here:
 
 Parenthesis ( )
 Square Bracket [ ]
@@ -9,6 +9,8 @@ Curly Brace { }
 Angle Bracket < >
 Single Quote 'single quoted literal'
 Double Quote "double quoted literal"
+Triple Quote """triple quoted literal"""
+Backtick `backtick quoted literal`
 
 Nested example: { [ ( < > ) ] }
 

@@ -1,0 +1,21 @@
+/*
+ * Bracket Block - CSS sample.
+ * All brace and string kinds: ( ) [ ] { } < > ' ' " " """ """ ` `
+ */
+:root {
+  --accent: #4b8;
+  --space: 12px;
+  --angle-text: "1 < 2 > 0";
+  --triple-text: '"""triple"""';
+  --backtick-text: "`backtick`";
+}
+
+.card[data-kind='sample'] {
+  color: #123;
+  content: "(parentheses) [square brackets] {curly braces}";
+  padding: calc(var(--space) * 2);
+  border: 1px solid var(--accent);
+  &:hover {
+    transform: translateY(-2px);
+  }
+}

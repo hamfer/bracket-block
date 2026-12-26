@@ -3,6 +3,7 @@ package com.github.hamfer.bracketblock.highlighter.render
 import com.intellij.openapi.editor.Editor
 import java.awt.geom.Path2D
 import java.awt.geom.Point2D
+import kotlin.math.round
 
 /**
  * One frame of a highlight: the stack of per-line rectangles and the opacity they
@@ -32,6 +33,24 @@ data class HighlightShape(
     }
 
     /**
+     * Sub-shape containing only the rectangles that intersect [viewport], clipped to
+     * its vertical bounds. Used to paint huge highlights without feeding thousands of
+     * off-screen contour segments to Java2D on every scroll frame.
+     */
+    fun clippedTo(viewport: HighlightRect): HighlightShape {
+        if (rects.isEmpty()) return this
+        val clipped = ArrayList<HighlightRect>(minOf(rects.size, 64))
+        for ((left, rectTop, right, rectBottom) in rects) {
+            if (rectBottom <= viewport.top || rectTop >= viewport.bottom) continue
+            val top = maxOf(rectTop, viewport.top)
+            val bottom = minOf(rectBottom, viewport.bottom)
+            if (bottom <= top) continue
+            clipped.add(HighlightRect(left, top, right, bottom))
+        }
+        return HighlightShape(clipped, alpha)
+    }
+
+    /**
      * Closed contour around the line stack: the right edge is the widest line and
      * the left edge follows each line's own left, which is what makes indent
      * exclusion and brace-only-line trimming show up in the border too. A single
@@ -40,6 +59,19 @@ data class HighlightShape(
     fun outline(cornerArc: Float): Path2D.Float {
         if (isEmpty) return Path2D.Float()
         return multiLineBorder(rects, cornerArc)
+    }
+
+    private var cachedOutlineArc: Float = Float.NaN
+    private var cachedOutlineRef: Path2D.Float? = null
+
+    /** Cached [outline]; the same shape paints its contour many times (one per frame). */
+    internal fun outlineCached(cornerArc: Float): Path2D.Float {
+        val cached = cachedOutlineRef
+        if (cached != null && cachedOutlineArc == cornerArc) return cached
+        val path = outline(cornerArc)
+        cachedOutlineArc = cornerArc
+        cachedOutlineRef = path
+        return path
     }
 
     /** Bounding box of one painted shape, used to place its gradients. */
@@ -198,7 +230,7 @@ data class HighlightShape(
             snapPixel(from.bottom + (to.bottom - from.bottom) * t)
         )
 
-        private fun snapPixel(value: Float): Float = Math.round(value).toFloat()
+        private fun snapPixel(value: Float): Float = round(value)
     }
 }
 

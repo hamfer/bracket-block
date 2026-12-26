@@ -1,0 +1,17 @@
+{
+  "name": "Bracket Block",
+  "enabled": true,
+  "parentheses": "(value)",
+  "square_brackets": "[value]",
+  "curly_braces": "{ key: value }",
+  "angle_brackets": "1 < 2 > 0",
+  "single_quotes": "'single'",
+  "double_quotes": "double",
+  "triple_quotes": "triple quote delimiters: \"\"\"triple\"\"\"",
+  "backticks": "`backtick`",
+  "items": [
+    { "id": 1, "label": "first" },
+    { "id": 2, "label": "second" }
+  ],
+  "metadata": { "version": 1 }
+}
