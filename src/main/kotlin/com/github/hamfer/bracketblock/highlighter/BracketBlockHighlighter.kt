@@ -10,7 +10,10 @@ import com.intellij.psi.PsiDocumentManager
 class BracketBlockHighlighter(private val editor: Editor) {
     private val braceListener: BraceListener = BraceListenerFactory.createListener(
         editor,
-        editor.project?.let { PsiDocumentManager.getInstance(it).getPsiFile(editor.document) }
+        // Listener is constructed from a caret/EDT context, so PSI lookup needs read access.
+        com.intellij.openapi.application.ReadAction.compute<com.intellij.psi.PsiFile?, RuntimeException> {
+            editor.project?.let { PsiDocumentManager.getInstance(it).getPsiFile(editor.document) }
+        }
     )
 
     fun findClosetBracePair(offset: Int): BracePair? = braceListener.findClosestBracePair(offset)

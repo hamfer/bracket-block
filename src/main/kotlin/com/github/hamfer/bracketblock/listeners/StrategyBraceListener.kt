@@ -77,30 +77,32 @@ open class StrategyBraceListener(
 
     private fun currentState(): PluginSettingsState = context.currentState()
 
-    override fun findClosestBracePair(offset: Int): BracePair? {
-        if (offset < 0 || offset > editor.document.textLength) return null
-        val enabled = currentState().getEnabledCategoryIds(symbolSettings)
-        if (enabled.isEmpty()) return null
-        val candidates = strategies.asSequence()
-            .flatMap { it.findCandidates(context, offset) }
-            .filter { it.categoryId in enabled }
-            .filter { context.containsCaret(offset, it.pair.leftBrace.offset, it.pair.rightBrace.offset) }
-            .filter { PairFilters.passes(context, it.pair) }
-            .toList()
-        if (candidates.isEmpty()) return null
-        val maxPriority = candidates.maxOf { it.priority }
-        val chosen = candidates.asSequence()
-            .filter { it.priority == maxPriority }
-            .minByOrNull { it.spanLength }
-            ?: return null
-        return BracePair(
-            chosen.pair.leftBrace.text,
-            chosen.pair.rightBrace.text,
-            chosen.pair.leftBrace.offset,
-            chosen.pair.rightBrace.offset,
-            chosen.categoryId
-        )
-    }
+    override fun findClosestBracePair(offset: Int): BracePair? =
+        // Caret listeners run on EDT without read access; strategies walk PSI (element.parent, stubs).
+        com.intellij.openapi.application.ReadAction.compute<BracePair?, RuntimeException> {
+            if (offset < 0 || offset > editor.document.textLength) return@compute null
+            val enabled = currentState().getEnabledCategoryIds(symbolSettings)
+            if (enabled.isEmpty()) return@compute null
+            val candidates = strategies.asSequence()
+                .flatMap { it.findCandidates(context, offset) }
+                .filter { it.categoryId in enabled }
+                .filter { context.containsCaret(offset, it.pair.leftBrace.offset, it.pair.rightBrace.offset) }
+                .filter { PairFilters.passes(context, it.pair) }
+                .toList()
+            if (candidates.isEmpty()) return@compute null
+            val maxPriority = candidates.maxOf { it.priority }
+            val chosen = candidates.asSequence()
+                .filter { it.priority == maxPriority }
+                .minByOrNull { it.spanLength }
+                ?: return@compute null
+            BracePair(
+                chosen.pair.leftBrace.text,
+                chosen.pair.rightBrace.text,
+                chosen.pair.leftBrace.offset,
+                chosen.pair.rightBrace.offset,
+                chosen.categoryId
+            )
+        }
 
     override fun highlight(bracePair: BracePair?): RangeHighlighter? {
         if (bracePair == null) return null
