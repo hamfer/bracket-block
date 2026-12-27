@@ -5,7 +5,6 @@ import com.intellij.openapi.editor.Editor
 import java.awt.GraphicsEnvironment
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
-import javax.swing.Timer
 import kotlin.math.roundToInt
 
 /**
@@ -14,7 +13,7 @@ import kotlin.math.roundToInt
  * The renderer is rebuilt every time the caret moves, so the geometry of the block
  * that is leaving cannot live on a renderer. This object keeps the last painted
  * geometry per editor as a [HighlightShape], morphs it toward the target block
- * (or out of the editor viewport), and repaints the editor on a Swing timer until
+ * (or out of the editor viewport), and repaints the editor on a frame thread until
  * the transition is done.
  *
  * State is keyed by the highlighted range, so repainting the same block (scroll,
@@ -62,8 +61,8 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
 
         /**
          * One frame of the monitor the editor is shown on, so the glide runs at the
-         * display's own refresh rate instead of a fixed frame rate. Falls back to
-         * ~60 Hz when the device reports no rate (headless tests, remote sessions).
+         * display's own refresh rate. Falls back to ~60 Hz when the device reports no
+         * rate (headless tests, remote sessions).
          */
         internal fun frameDelayMs(editor: Editor): Int {
             val rate = runCatching {
@@ -81,7 +80,6 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
     private var lastKey: Any? = null
     private var startNanos = 0L
     private var durationNanos = 0L
-    private var timer: Timer? = null
     private var moving = false
     private var curve: AnimationCurve = AnimationCurve.EASE_OUT
 
@@ -256,7 +254,7 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
      * Starts a glide from [fromRects] (the shape on screen right now) to [target].
      * [alphaStart] is the opacity the shape has right now, so taking over a faded
      * shape keeps its opacity and only fades in the rest of the way while it glides.
-     * The phase runs for [durationNanos] from now, on the existing frame timer when
+     * The phase runs for [durationNanos] from now, on the existing frame loop when
      * one is already ticking.
      */
     private fun startGlide(
@@ -419,7 +417,7 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
             onEnd()
             return
         }
-        // The clock is rebased when the frame timer actually starts ticking, so a
+        // The clock is rebased when the frame loop actually starts ticking, so a
         // busy EDT right after the caret move cannot make the first fade expire
         // before its first frame is painted.
         beginGhost(previous, 1f, 0f, ghostDuration, onEnd)
@@ -428,7 +426,7 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
     /**
      * Switches to a ghost fade-out of [rects], starting at [expandStart] (0 = block
      * shape) and [alphaStart], running for [durationNanos]. Works whether the old
-     * phase's timer is still ticking or not: [startTimer] rebases the clock and paints
+     * phase's loop is still ticking or not: [startTimer] rebases the clock and paints
      * the first fade frame at once.
      */
     private fun beginGhost(
@@ -612,17 +610,46 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
         return current
     }
 
+    private var frameThread: Thread? = null
+    @Volatile private var frameLoopRunning = false
+    @Volatile private var framePending = false
+
     private fun startTimer() {
-        val running = timer?.isRunning == true
+        val running = frameThread != null
         if (!running) {
             val editor = editorRef.get() ?: return
-            // Start the clock when the frame timer actually starts, not when the
+            // Start the clock when the frame loop actually starts, not when the
             // caret moved: a busy EDT must not eat the first frames.
             startNanos = clock()
-            timer = Timer(frameDelayMs(editor)) { tick() }
-            timer?.start()
+            val delay = frameDelayMs(editor).coerceAtLeast(1)
+            frameLoopRunning = true
+            framePending = false
+            // A Swing Timer is clamped to the ~15ms Windows timer resolution, so on a
+            // 144/180 Hz display it only ticks ~60 times a second and the glide looks
+            // choppy. A dedicated daemon thread sleeps the real frame delay (Thread.sleep
+            // has ~1ms precision here) and hands each frame to the EDT, skipping a frame
+            // while the previous one is still queued so a slow paint cannot build a backlog.
+            frameThread = Thread({
+                while (frameLoopRunning) {
+                    try {
+                        Thread.sleep(delay.toLong())
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                    if (!frameLoopRunning) break
+                    if (framePending) continue
+                    framePending = true
+                    javax.swing.SwingUtilities.invokeLater {
+                        framePending = false
+                        if (frameLoopRunning) tick()
+                    }
+                }
+            }, "bracket-block-animation").apply {
+                isDaemon = true
+                start()
+            }
         } else if (moving) {
-            // Restarting a phase on a running timer: show its start state at once
+            // Restarting a phase on a running loop: show its start state at once
             // and re-base the clock so the phase gets its full duration.
             startNanos = clock()
         }
@@ -642,7 +669,7 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
     /**
      * Advances the running phase against the clock: settles a ghost or entrance
      * whose duration has passed, or refreshes the in-flight glide geometry.
-     * [tick] calls this on the frame timer; tests call it to step the clock
+     * [tick] calls this on the frame loop; tests call it to step the clock
      * without waiting for real frames.
      */
     internal fun settle() {
@@ -679,15 +706,14 @@ class HighlightAnimator(private val editorRef: WeakReference<Editor>) {
         moving = false
         ghostsTarget = false
         moveAlphaStart = 1f
-        timer?.stop()
-        timer = null
+        frameLoopRunning = false
+        framePending = false
+        frameThread?.interrupt()
+        frameThread = null
     }
 
-    /** Repaints the editor (and its gutter, where the ghost marker paints) so every frame shows. */
+    /** Repaints the editor content component (where custom renderers and the ghost paint). */
     private fun repaintEditor(editor: Editor) {
         editor.contentComponent.repaint()
-        editor.component.repaint()
-        val gutter = (editor as? com.intellij.openapi.editor.ex.EditorEx)?.gutterComponentEx
-        gutter?.repaint()
     }
 }

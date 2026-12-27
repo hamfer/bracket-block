@@ -145,14 +145,25 @@ data class HighlightShape(
         }
 
         /**
-         * The editor viewport as one rectangle in content coordinates: the shape empty
-         * transitions grow out of and fade toward. Falls back to the content component
-         * when the scrolling model has no laid-out view yet (headless tests, detached
-         * editors); custom highlighters are clipped to it, so this is the region the
-         * morph can paint into.
+         * The editor's visible canvas as one rectangle in content coordinates: the
+         * shape empty transitions grow out of and fade toward. Uses the visible part
+         * of the content component (the scrolled viewport), not the component's whole
+         * bounds — a long document's component is as tall as the file, so growing to
+         * it ran the animation from line 0 to the document end instead of across the
+         * screen the user sees. Falls back to the full component size when no laid-out
+         * view exists (headless tests, detached editors).
          */
         fun viewportRect(editor: Editor): HighlightRect {
             val component = editor.contentComponent
+            val visible = component.visibleRect
+            if (visible != null && visible.width > 0 && visible.height > 0) {
+                return HighlightRect(
+                    visible.x.toFloat(),
+                    visible.y.toFloat(),
+                    (visible.x + visible.width).toFloat(),
+                    (visible.y + visible.height).toFloat()
+                )
+            }
             return HighlightRect(
                 0f,
                 0f,

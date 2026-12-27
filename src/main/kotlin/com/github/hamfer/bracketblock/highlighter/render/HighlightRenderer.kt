@@ -248,10 +248,13 @@ class HighlightRenderer(
         )
         if (!shape.isVisible) return
 
-        // Paint only the part of the shape that intersects the visible editor area.
+        // Paint only the part of the shape that intersects the area being painted.
         // A highlight can span the entire 10k-line file; its contour would otherwise
         // carry thousands of off-screen segments through Java2D on every scroll tick.
-        val visible = visibleViewportRect(editor)
+        // The graphics clip is the paint region: the viewport while scrolling, and
+        // the single line's rect while the IDE paints a sticky line. It is already in
+        // content coordinates because the editor translated the canvas by the clip.
+        val visible = paintRegion(editor, graphics)
         if (visible != null) {
             val bounds = boundsOfCached(shape)
             if (shape.rects.first().top >= visible.top && shape.rects.last().bottom <= visible.bottom) {
@@ -259,7 +262,7 @@ class HighlightRenderer(
                 paintShape(graphics, shape, bounds)
                 return
             }
-            val visibleShape = clippedShapeCached(shape, visible)
+            val visibleShape = clippedShapeCached(shape, visible, bounds)
             if (!visibleShape.isVisible) return
             paintShape(graphics, visibleShape, bounds)
         } else {
@@ -272,7 +275,7 @@ class HighlightRenderer(
     private var cachedClipAlpha: Float = Float.NaN
     private var cachedClipShape: HighlightShape? = null
 
-    private fun clippedShapeCached(shape: HighlightShape, viewport: HighlightRect): HighlightShape {
+    private fun clippedShapeCached(shape: HighlightShape, viewport: HighlightRect, fullBounds: HighlightShape.Bounds): HighlightShape {
         val cached = cachedClipShape
         if (cached != null &&
             cachedClipRects === shape.rects &&
@@ -281,7 +284,7 @@ class HighlightRenderer(
         ) {
             return cached
         }
-        val clipped = shape.clippedTo(viewport)
+        val clipped = extendEdgesToFullExtent(shape.clippedTo(viewport), fullBounds)
         cachedClipRects = shape.rects
         cachedClipViewport = viewport
         cachedClipAlpha = shape.alpha
@@ -289,9 +292,58 @@ class HighlightRenderer(
         return clipped
     }
 
+    /**
+     * A shape clipped to a paint region must not get a border where the clip cut it:
+     * the block continues above/below the clip, so closing the contour at the clip
+     * edge would paint a horizontal border across the middle of the editor (or across
+     * a sticky line that only shows one row of a many-row block). Stretching the first
+     * and last kept rows back to the full shape's top/bottom moves those closing edges
+     * out of the painted region, where the graphics clip drops them, while the side
+     * edges keep running through the visible rows.
+     */
+    private fun extendEdgesToFullExtent(clipped: HighlightShape, fullBounds: HighlightShape.Bounds): HighlightShape {
+        val rects = clipped.rects
+        if (rects.isEmpty()) return clipped
+        val first = rects.first()
+        val last = rects.last()
+        val stretchTop = first.top > fullBounds.top + 0.01f
+        val stretchBottom = last.bottom < fullBounds.bottom - 0.01f
+        if (!stretchTop && !stretchBottom) return clipped
+        val result = ArrayList<HighlightRect>(rects.size)
+        for (index in rects.indices) {
+            val rect = rects[index]
+            val top = if (index == 0 && stretchTop) fullBounds.top else rect.top
+            val bottom = if (index == rects.lastIndex && stretchBottom) fullBounds.bottom else rect.bottom
+            result.add(HighlightRect(rect.left, top, rect.right, bottom))
+        }
+        return HighlightShape(result, clipped.alpha)
+    }
+
     private fun boundsOfCached(shape: HighlightShape): HighlightShape.Bounds {
         boundsOf(shape.rects)?.let { return it }
         return shape.bounds
+    }
+
+    /**
+     * Area this paint call covers: the graphics clip when set, else the viewport.
+     * The graphics clip is always the region actually being drawn: the editor sets
+     * it to the viewport while scrolling, and StickyLineComponent sets it to the
+     * stuck line's content rect (which may lie above the viewport, or overlap it
+     * while the line is still visible behind the sticky panel). Preferring the
+     * viewport whenever the two overlapped made sticky painting fall back to the
+     * viewport rect, so its borders landed inside the sticky-line band.
+     */
+    private fun paintRegion(editor: Editor, graphics: Graphics2D): HighlightRect? =
+        paintRegionFor(visibleViewportRect(editor), graphics.clipBounds)
+
+    private fun paintRegionFor(viewport: HighlightRect?, clipBounds: java.awt.Rectangle?): HighlightRect? {
+        if (clipBounds == null || clipBounds.width <= 0 || clipBounds.height <= 0) return viewport
+        return HighlightRect(
+            clipBounds.x.toFloat(),
+            clipBounds.y.toFloat(),
+            (clipBounds.x + clipBounds.width).toFloat(),
+            (clipBounds.y + clipBounds.height).toFloat()
+        )
     }
 
     private fun visibleViewportRect(editor: Editor): HighlightRect? {

@@ -1320,6 +1320,35 @@ class AnimationSettingsTests : BasePlatformTestCase() {
         assertEquals("full viewport spans the editor height", 280f, full.height.toFloat(), 1f)
     }
 
+    fun testViewportRectUsesVisibleCanvasNotWholeDocumentHeight() {
+        val text = (0 until 200).joinToString("\n") { "  line $it {" }
+        myFixture.configureByText(PlainTextFileType.INSTANCE, text)
+        val editor = myFixture.editor
+        val ex = editor as com.intellij.openapi.editor.ex.EditorEx
+        val component = editor.contentComponent
+        ex.component.setSize(600, 300)
+        ex.component.doLayout()
+        ex.scrollPane?.setSize(600, 300)
+        ex.scrollPane?.doLayout()
+        component.setSize(560, 280)
+        component.doLayout()
+        ex.component.doLayout()
+        val viewport = HighlightShape.viewportRect(editor)
+        val expectedHeight = component.visibleRect.height.takeIf { it > 0 } ?: component.height
+        assertEquals("viewport spans the visible height, not the document height", expectedHeight.toFloat(), viewport.bottom, 1f)
+        assertTrue("viewport is not the whole document height (${viewport.bottom} vs pref=${component.preferredSize.height})",
+            viewport.bottom < component.preferredSize.height - 1)
+        val renderer = HighlightRenderer(
+            gradientStops = emptyList(),
+            borderStart = java.awt.Color.BLACK,
+            borderEnd = java.awt.Color.BLACK,
+            borderWidth = 1f
+        )
+        val block = listOf(HighlightRect(10f, 20f, 80f, 40f))
+        val full = renderer.morphedContour(editor, block, 1f).bounds
+        assertEquals("full expansion ends at the visible canvas bottom", expectedHeight.toFloat(), full.maxY.toFloat(), 1f)
+    }
+
     private fun bracketHighlighters(editor: com.intellij.openapi.editor.Editor) =
         editor.markupModel.allHighlighters.filter { it.customRenderer is HighlightRenderer }
 
