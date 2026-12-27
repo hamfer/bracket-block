@@ -496,7 +496,157 @@ class BorderSettingsTests : BasePlatformTestCase() {
         }
     }
 
-    /** Painted pixels in a [size]x[size] square whose top-left is ([x], [y]). */
+    fun testStickyLineClipOutsideViewportStillPaintsBackgroundAndBorder() {
+        val state = PluginSettings.getInstance().state
+        val previous = state.copy(
+            borderGradientStops = state.borderGradientStops.toMutableList(),
+            gradientStops = state.gradientStops.toMutableList(),
+            languageSymbolsEnabled = state.languageSymbolsEnabled.mapValues { it.value.toMutableMap() }.toMutableMap()
+        )
+        try {
+            val text = "\n".repeat(60) + "(value)"
+            myFixture.configureByText(PlainTextFileType.INSTANCE, text)
+            val editor = myFixture.editor
+            val lineHeight = editor.lineHeight
+            val component = editor.contentComponent
+            component.setSize(600, 300)
+            component.doLayout()
+            state.backgroundMode = BackgroundMode.SOLID
+            state.solidBackgroundColor = 0xFF3366CC.toInt()
+            state.enableBackground = true
+            state.enableBorder = false
+            state.enableAnimation = false
+            val block = BracketBlockHighlighter(editor)
+            val pair = block.findClosetBracePair(text.indexOf("value"))!!
+            val highlighter = block.highlightBracketBlock(pair)!!
+            val rect = HighlightRenderer.targetRects(editor, highlighter.startOffset, highlighter.endOffset).single()
+            val viewport = component.visibleRect
+            assertTrue(
+                "block must sit below the visible viewport for the sticky-line case (top=${rect.top}, viewport.bottom=${viewport.y + viewport.height})",
+                rect.top >= viewport.y + viewport.height
+            )
+
+            // Sticky-line painting translates contents so the stuck line (content y
+            // = rect.top) lands at panel y=0, then clips to that one line in content
+            // coordinates. The device pixels land in 0..lineHeight, far outside the
+            // viewport rect the renderer used to clip against.
+            val stuckY = rect.top.toInt()
+            fun paintStuckLine(target: com.intellij.openapi.editor.markup.RangeHighlighter = highlighter): BufferedImage {
+                val image = BufferedImage(600, lineHeight, BufferedImage.TYPE_INT_ARGB)
+                val graphics = image.createGraphics() as Graphics2D
+                try {
+                    graphics.translate(0, -stuckY)
+                    graphics.clip = java.awt.Rectangle(0, stuckY, 600, lineHeight)
+                    (target.customRenderer as HighlightRenderer).paint(editor, target, graphics)
+                    graphics.clip = null
+                    graphics.translate(0, stuckY)
+                } finally {
+                    graphics.dispose()
+                }
+                return image
+            }
+
+            val withBackground = paintStuckLine()
+            assertEquals(
+                "sticky line must paint its background outside the viewport",
+                0x3366CC, withBackground.getRGB(((rect.left + rect.right) / 2f).toInt(), lineHeight / 2) and 0xFFFFFF
+            )
+
+            state.enableBackground = false
+            state.enableBorder = true
+            state.borderWidth = 2f
+            state.borderStyle = BorderStyle.SOLID
+            state.cornerArc = 0f
+            val borderHighlighter = block.highlightBracketBlock(pair)!!
+            val withBorder = paintStuckLine(borderHighlighter)
+            val leftEdgeColoured = colouredPixels(withBorder, (rect.left.toInt() - 2).coerceAtLeast(0), 0, 5, lineHeight)
+            assertTrue("sticky line must paint its border outside the viewport", leftEdgeColoured > 0)
+        } finally {
+            PluginSettings.getInstance().loadState(previous)
+        }
+    }
+
+    fun testStickyLineClippedRowPaintsNoBorderThroughTheMiddle() {
+        val state = PluginSettings.getInstance().state
+        val previous = state.copy(
+            borderGradientStops = state.borderGradientStops.toMutableList(),
+            gradientStops = state.gradientStops.toMutableList(),
+            languageSymbolsEnabled = state.languageSymbolsEnabled.mapValues { it.value.toMutableMap() }.toMutableMap()
+        )
+        try {
+            val blockText = "{\n  first\n  second\n  third\n}"
+            myFixture.configureByText(PlainTextFileType.INSTANCE, blockText)
+            val editor = myFixture.editor
+            val lineHeight = editor.lineHeight
+            state.enableBackground = false
+            state.enableBorder = true
+            state.borderWidth = 2f
+            state.borderStyle = BorderStyle.SOLID
+            state.cornerArc = 0f
+            state.enableAnimation = false
+            val block = BracketBlockHighlighter(editor)
+            val pair = block.findClosetBracePair(blockText.indexOf("first"))!!
+            val highlighter = block.highlightBracketBlock(pair)!!
+            val rects = HighlightRenderer.targetRects(editor, highlighter.startOffset, highlighter.endOffset)
+            assertTrue("fixture block must span several lines", rects.size >= 3)
+
+            // Sticky-line painting clips to one interior row. The block continues above
+            // and below, so the clipped shape must not get a horizontal border at its
+            // row edges; only the side borders may appear.
+            for (index in 1 until rects.size - 1) {
+                val row = rects[index]
+                val originY = row.top.toInt()
+                val image = BufferedImage(600, lineHeight, BufferedImage.TYPE_INT_ARGB)
+                val graphics = image.createGraphics() as Graphics2D
+                try {
+                    graphics.translate(0, -originY)
+                    graphics.clip = java.awt.Rectangle(0, originY, 600, lineHeight)
+                    (highlighter.customRenderer as HighlightRenderer).paint(editor, highlighter, graphics)
+                    graphics.clip = null
+                    graphics.translate(0, originY)
+                } finally {
+                    graphics.dispose()
+                }
+                val sidePixels = colouredPixels(
+                    image,
+                    (row.left.toInt() - 3).coerceAtLeast(0),
+                    0,
+                    6,
+                    lineHeight
+                )
+                assertTrue("clipped row must keep its side border (row $index)", sidePixels > 0)
+                val interiorX = ((row.left + row.right) / 2f).toInt()
+                val topEdge = (0 until 3).count { y -> alphaAt(image, interiorX, y) > 0 }
+                val bottomEdge = (lineHeight - 3 until lineHeight).count { y -> alphaAt(image, interiorX, y) > 0 }
+                assertEquals(
+                    "no horizontal border at the top of a clipped row (row $index)",
+                    0, topEdge
+                )
+                assertEquals(
+                    "no horizontal border at the bottom of a clipped row (row $index)",
+                    0, bottomEdge
+                )
+            }
+        } finally {
+            PluginSettings.getInstance().loadState(previous)
+        }
+    }
+
+    private fun alphaAt(image: BufferedImage, x: Int, y: Int): Int =
+        (image.getRGB(x, y) ushr 24) and 0xFF
+
+    private fun colouredPixels(image: BufferedImage, x: Int, y0: Int, width: Int, height: Int): Int {
+        var count = 0
+        for (y in y0 until y0 + height) {
+            for (dx in 0 until width) {
+                if (((image.getRGB(x + dx, y) ushr 24) and 0xFF) > 0) count++
+            }
+        }
+        return count
+    }
+
+    /**
+     * Painted pixels in a [size]x[size] square whose top-left is ([x], [y]). */
     private fun paintedPixels(
         editor: com.intellij.openapi.editor.Editor,
         highlighter: com.intellij.openapi.editor.markup.RangeHighlighter,
