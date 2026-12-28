@@ -590,10 +590,10 @@ class BorderSettingsTests : BasePlatformTestCase() {
             val rects = HighlightRenderer.targetRects(editor, highlighter.startOffset, highlighter.endOffset)
             assertTrue("fixture block must span several lines", rects.size >= 3)
 
-            // Sticky-line painting clips to one interior row. The block continues above
-            // and below, so the clipped shape must not get a horizontal border at its
-            // row edges; only the side borders may appear.
-            for (index in 1 until rects.size - 1) {
+            // A clip that ends right above the closing line is a real horizontal border
+            // (the closing line's own top edge, where its border turns into the notch):
+            // that row already intentionally paints a horizontal border through the middle.
+            for (index in 1 until rects.size - 2) {
                 val row = rects[index]
                 val originY = row.top.toInt()
                 val image = BufferedImage(600, lineHeight, BufferedImage.TYPE_INT_ARGB)
@@ -626,6 +626,68 @@ class BorderSettingsTests : BasePlatformTestCase() {
                     "no horizontal border at the bottom of a clipped row (row $index)",
                     0, bottomEdge
                 )
+            }
+        } finally {
+            PluginSettings.getInstance().loadState(previous)
+        }
+    }
+
+    fun testPartialBandRepaintMatchesFullPaint() {
+        val state = PluginSettings.getInstance().state
+        val previous = state.copy(
+            borderGradientStops = state.borderGradientStops.toMutableList(),
+            gradientStops = state.gradientStops.toMutableList(),
+            languageSymbolsEnabled = state.languageSymbolsEnabled.mapValues { it.value.toMutableMap() }.toMutableMap()
+        )
+        try {
+            val blockText = "{\n  first\n  second\n  third\n}"
+            myFixture.configureByText(PlainTextFileType.INSTANCE, blockText)
+            val editor = myFixture.editor
+            val component = editor.contentComponent
+            component.setSize(600, 400)
+            component.doLayout()
+            state.enableBackground = false
+            state.enableBorder = true
+            state.borderWidth = 2f
+            state.borderStyle = BorderStyle.SOLID
+            state.cornerArc = 0f
+            state.enableAnimation = false
+            val block = BracketBlockHighlighter(editor)
+            val pair = block.findClosetBracePair(blockText.indexOf("second"))!!
+            val highlighter = block.highlightBracketBlock(pair)!!
+            val renderer = highlighter.customRenderer as HighlightRenderer
+            val rects = HighlightRenderer.targetRects(editor, highlighter.startOffset, highlighter.endOffset)
+
+            fun paint(clip: java.awt.Rectangle?): BufferedImage {
+                val image = BufferedImage(600, 400, BufferedImage.TYPE_INT_ARGB)
+                val graphics = image.createGraphics() as Graphics2D
+                try {
+                    if (clip != null) graphics.clip = clip
+                    renderer.paint(editor, highlighter, graphics)
+                } finally {
+                    graphics.dispose()
+                }
+                return image
+            }
+
+            val full = paint(null)
+            val bottom = rects.last().bottom.toInt()
+            // Selection drags repaint vertical bands (whole lines at a time); each band's
+            // pixels must match the full repaint exactly, or the border flickers as the
+            // band boundary moves across rows and their indent steps/notch.
+            for (index in 0 until rects.size) {
+                val row = rects[index]
+                val band = java.awt.Rectangle(0, row.top.toInt(), 600, (row.bottom - row.top).toInt())
+                val partial = paint(band)
+                var differing = 0
+                for (y in band.y until minOf(band.y + band.height, bottom)) {
+                    for (x in 0 until 600) {
+                        val a = full.getRGB(x, y)
+                        val b = partial.getRGB(x, y)
+                        if (a != b && Math.abs(((a ushr 24) and 0xFF) - ((b ushr 24) and 0xFF)) > 2) differing++
+                    }
+                }
+                assertEquals("band repaint of row $index must match full paint", 0, differing)
             }
         } finally {
             PluginSettings.getInstance().loadState(previous)
