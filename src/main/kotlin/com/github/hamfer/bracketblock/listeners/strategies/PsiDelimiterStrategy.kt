@@ -40,9 +40,10 @@ class PsiDelimiterStrategy(
         val enabled = context.currentState().getEnabledCategoryIds(context.symbolSettings)
         if (enabled.isEmpty()) return emptySequence()
         val index = psiIndex(file)
+        // Leaf walk already drops comment subtrees, so delimiters inside comments never
+        // reach the index; no per-candidate comment lookup is needed.
         return index.pairs.asSequence()
             .filter { it.candidate.categoryId in enabled && context.containsCaret(offset, it.leftOffset, it.rightOffset) }
-            .filterNot { context.isInComment(it.leftOffset) || context.isInComment(it.rightOffset - 1) }
             .map { it.candidate }
     }
 
@@ -51,7 +52,36 @@ class PsiDelimiterStrategy(
         val cached = cachedIndex
         if (cached != null && indexStamp == stamp && indexFile === file) return cached
 
-        val data = context.psi.psiData(file)
+        val requestedNames = HashSet<String>()
+        val requestedTexts = HashSet<String>()
+        val requestedElements = HashSet<String>()
+        for ((category, symbolPairsForCategory) in pairs) {
+            if (category in STRING_CATEGORIES) continue
+            for ((leftName, rightName) in symbolPairsForCategory) {
+                if (leftName.startsWith(PSI_PREFIX) && rightName.startsWith(PSI_PREFIX)) {
+                    if (leftName == rightName) requestedElements.add(leftName.removePrefix(PSI_PREFIX))
+                    continue
+                }
+                val byText = leftName.startsWith(PSI_TEXT_PREFIX) && rightName.startsWith(PSI_TEXT_PREFIX)
+                val leftKey = if (byText) leftName.removePrefix(PSI_TEXT_PREFIX) else leftName
+                val rightKey = if (byText) rightName.removePrefix(PSI_TEXT_PREFIX) else rightName
+                if (byText && leftName == rightName) {
+                    leftKey.split('|').ifEmpty { listOf(leftKey) }.forEach { requestedElements.add(it) }
+                    continue
+                }
+                if (leftName == rightName) continue
+                val leftLookup = leftKey.substringAfterLast(':')
+                val rightLookup = rightKey.substringAfterLast(':')
+                if (byText) {
+                    requestedTexts.add(leftKey)
+                    requestedTexts.add(rightKey)
+                } else {
+                    requestedNames.add(leftLookup)
+                    requestedNames.add(rightLookup)
+                }
+            }
+        }
+        val data = context.psi.psiData(file, requestedNames, requestedTexts, requestedElements)
         val indexed = ArrayList<IndexedPair>()
         for ((category, symbolPairsForCategory) in pairs) {
             if (category in STRING_CATEGORIES) continue

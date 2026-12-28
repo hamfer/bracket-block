@@ -1,12 +1,12 @@
 package com.github.hamfer.bracketblock.listeners
 
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
-import com.intellij.psi.PsiRecursiveElementWalkingVisitor
 
 /**
  * Owns document/PSI snapshot lookup and common PSI helpers for one listener instance.
@@ -21,10 +21,28 @@ class DocumentPsiContext(
 
     fun psiFile(): PsiFile? {
         val source = sourceFile ?: return null
-        if (PsiDocumentManager.getInstance(source.project).getDocument(source) === editor.document) return source
-        val stamp = editor.document.modificationStamp
+        val document = editor.document
+        val stamp = document.modificationStamp
+        val project = source.project
+        val manager = if (project != null && !project.isDisposed) PsiDocumentManager.getInstance(project) else null
+        // The live PSI file is updated incrementally when the document is committed and
+        // already reflects the editor text, so reuse it instead of re-parsing the whole
+        // document on every keystroke.
+        if (manager != null && manager.isCommitted(document) && manager.getDocument(source) === document) {
+            if (stamp != snapshotStamp || snapshot !== source) {
+                snapshotStamp = stamp
+                snapshot = source
+            }
+            return source
+        }
         if (stamp == snapshotStamp) return snapshot
-        val documentText = editor.document.immutableCharSequence.toString()
+        ensureCommitted(source, document)
+        if (manager != null && manager.isCommitted(document) && manager.getDocument(source) === document) {
+            snapshotStamp = stamp
+            snapshot = source
+            return source
+        }
+        val documentText = document.immutableCharSequence.toString()
         val parsed = if (source.text == documentText) {
             source
         } else {
@@ -36,6 +54,30 @@ class DocumentPsiContext(
         snapshotStamp = stamp
         snapshot = parsed
         return parsed
+    }
+
+    /** Commits pending edits so the live PSI matches the document before lookups run. */
+    fun ensureCommitted() {
+        val source = sourceFile ?: return
+        ensureCommitted(source, editor.document)
+    }
+
+    private fun ensureCommitted(source: PsiFile, document: com.intellij.openapi.editor.Document) {
+        val project = source.project ?: return
+        if (project.isDisposed) return
+        val manager = PsiDocumentManager.getInstance(project)
+        if (manager.isCommitted(document)) return
+        val application = ApplicationManager.getApplication()
+        // Committing is a write action; caret/document listeners run on EDT.
+        if (application.isDispatchThread) {
+            runCatching {
+                application.runWriteAction {
+                    if (!project.isDisposed && !manager.isCommitted(document)) {
+                        manager.commitDocument(document)
+                    }
+                }
+            }
+        }
     }
 
     fun isInComment(file: PsiFile, offset: Int): Boolean {
@@ -120,31 +162,6 @@ class DocumentPsiContext(
         return -1
     }
 
-    private fun collectLeaves(file: PsiFile): List<PsiElement> {
-        val result = ArrayList<PsiElement>()
-        file.accept(object : PsiRecursiveElementWalkingVisitor() {
-            override fun visitElement(element: PsiElement) {
-                if (element.firstChild == null) {
-                    if (element.textLength > 0 && !isCommentElement(element)) result.add(element)
-                }
-                super.visitElement(element)
-            }
-        })
-        return result.sortedBy { it.textRange.startOffset }
-    }
-
-    private fun collectElements(file: PsiFile): List<PsiElement> {
-        val result = ArrayList<PsiElement>()
-        file.accept(object : PsiRecursiveElementWalkingVisitor() {
-            override fun visitElement(element: PsiElement) {
-                if (isCommentElement(element)) return
-                result.add(element)
-                super.visitElement(element)
-            }
-        })
-        return result
-    }
-
     fun matchesPsiType(element: PsiElement, requested: String): Boolean =
         elementTypeName(element) == requested || element.javaClass.simpleName == requested
 
@@ -153,20 +170,69 @@ class DocumentPsiContext(
         return raw.substringAfterLast(':')
     }
 
-    fun psiData(file: PsiFile): PsiData {
+    fun psiData(
+        file: PsiFile,
+        requestedNames: Set<String> = emptySet(),
+        requestedTexts: Set<String> = emptySet(),
+        requestedElements: Set<String> = emptySet()
+    ): PsiData {
         val stamp = editor.document.modificationStamp
         val cached = dataCache
-        if (cached != null && dataStamp == stamp && dataFile === file) return cached
-        val leaves = collectLeaves(file)
-        val elements = collectElements(file)
-        val data = PsiData(
-            leavesByName = leaves.groupBy(::elementTypeName),
-            leavesByText = leaves.groupBy { it.text },
-            elements = elements
-        )
+        if (cached != null && dataStamp == stamp && dataFile === file &&
+            dataNames == requestedNames && dataTexts == requestedTexts && dataElements == requestedElements
+        ) return cached
+        val leavesByName = HashMap<String, MutableList<PsiElement>>()
+        val leavesByText = HashMap<String, MutableList<PsiElement>>()
+        val elements = ArrayList<PsiElement>()
+        val wantLeaves = requestedNames.isNotEmpty() || requestedTexts.isNotEmpty()
+        val wantElements = requestedElements.isNotEmpty()
+        val classTargets = requestedElements.filter { it.isNotEmpty() && (it.endsWith("Impl") || it[0].isUpperCase() && it.any(Char::isLowerCase)) }.toSet()
+        // Walk the AST nodes directly: PSI-element visitor allocates an adapter for every
+        // node and parses every element type string, which costs ~100ms on a 10k-line file.
+        val root = file.node ?: return PsiData(emptyMap(), emptyMap(), emptyList())
+        fun visit(node: com.intellij.lang.ASTNode) {
+            val rawType = node.elementType.toString()
+            if (rawType.contains("COMMENT", ignoreCase = true)) return
+            val child = node.firstChildNode
+            if (child == null) {
+                if (wantLeaves && node.textLength > 0) {
+                    val name = rawType.substringAfterLast(':')
+                    if (name in requestedNames) {
+                        leavesByName.getOrPut(name) { ArrayList() }.add(node.psi)
+                    }
+                    if (requestedTexts.isNotEmpty()) {
+                        val text = node.text
+                        if (text in requestedTexts) {
+                            leavesByText.getOrPut(text) { ArrayList() }.add(node.psi)
+                        }
+                    }
+                }
+                return
+            }
+            if (wantElements) {
+                val name = rawType.substringAfterLast(':')
+                if (name in requestedElements) {
+                    elements.add(node.psi)
+                } else if (classTargets.isNotEmpty() && node.textLength > 0) {
+                    val psi = node.psi
+                    if (psi is com.intellij.psi.PsiComment) return
+                    if (psi.javaClass.simpleName in classTargets) elements.add(psi)
+                }
+            }
+            var next = child
+            while (next != null) {
+                visit(next)
+                next = next.treeNext
+            }
+        }
+        visit(root)
+        val data = PsiData(leavesByName, leavesByText, elements)
         dataStamp = stamp
         dataFile = file
         dataCache = data
+        dataNames = requestedNames
+        dataTexts = requestedTexts
+        dataElements = requestedElements
         return data
     }
 
@@ -179,4 +245,7 @@ class DocumentPsiContext(
     private var dataStamp = Long.MIN_VALUE
     private var dataFile: PsiFile? = null
     private var dataCache: PsiData? = null
+    private var dataNames: Set<String> = emptySet()
+    private var dataTexts: Set<String> = emptySet()
+    private var dataElements: Set<String> = emptySet()
 }

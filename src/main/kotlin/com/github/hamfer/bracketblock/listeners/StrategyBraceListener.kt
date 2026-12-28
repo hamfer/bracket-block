@@ -77,16 +77,22 @@ open class StrategyBraceListener(
 
     private fun currentState(): PluginSettingsState = context.currentState()
 
-    override fun findClosestBracePair(offset: Int): BracePair? =
+    override fun findClosestBracePair(offset: Int): BracePair? {
+        // A pending edit leaves live PSI stale; commit first (write action, outside the read).
+        context.psi.ensureCommitted()
         // Caret listeners run on EDT without read access; strategies walk PSI (element.parent, stubs).
-        com.intellij.openapi.application.ReadAction.compute<BracePair?, RuntimeException> {
+        return com.intellij.openapi.application.ReadAction.compute<BracePair?, RuntimeException> {
             if (offset < 0 || offset > editor.document.textLength) return@compute null
             val enabled = currentState().getEnabledCategoryIds(symbolSettings)
             if (enabled.isEmpty()) return@compute null
             val candidates = strategies.asSequence()
                 .flatMap { it.findCandidates(context, offset) }
                 .filter { it.categoryId in enabled }
-                .filter { context.containsCaret(offset, it.pair.leftBrace.offset, it.pair.rightBrace.offset) }
+                .filter {
+                    context.containsCaret(
+                        offset, it.caretLeft, it.caretRight, it.pair.leftBrace.text.isEmpty()
+                    )
+                }
                 .filter { PairFilters.passes(context, it.pair) }
                 .toList()
             if (candidates.isEmpty()) return@compute null
@@ -103,6 +109,7 @@ open class StrategyBraceListener(
                 chosen.categoryId
             )
         }
+    }
 
     override fun highlight(bracePair: BracePair?): RangeHighlighter? {
         if (bracePair == null) return null
