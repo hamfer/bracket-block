@@ -38,7 +38,7 @@ class PsiStringStrategy(
         var element: PsiElement? = atCaret
         var best: BracePair? = null
         while (element != null && element !== file) {
-            val range = element.textRange
+            val range = element.textRange ?: break
             if (range.length > 0 && safeOffset in range.startOffset until range.endOffset) {
                 val name = context.psi.elementTypeName(element)
                 val className = element.javaClass.simpleName
