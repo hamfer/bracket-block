@@ -24,7 +24,7 @@ class DocumentPsiContext(
         val document = editor.document
         val stamp = document.modificationStamp
         val project = source.project
-        val manager = if (project != null && !project.isDisposed) PsiDocumentManager.getInstance(project) else null
+        val manager = if (!project.isDisposed) PsiDocumentManager.getInstance(project) else null
         // The live PSI file is updated incrementally when the document is committed and
         // already reflects the editor text, so reuse it instead of re-parsing the whole
         // document on every keystroke.
@@ -63,7 +63,7 @@ class DocumentPsiContext(
     }
 
     private fun ensureCommitted(source: PsiFile, document: com.intellij.openapi.editor.Document) {
-        val project = source.project ?: return
+        val project = source.project
         if (project.isDisposed) return
         val manager = PsiDocumentManager.getInstance(project)
         if (manager.isCommitted(document)) return
@@ -92,7 +92,7 @@ class DocumentPsiContext(
         return false
     }
 
-    fun isCommentElement(element: PsiElement): Boolean {
+    private fun isCommentElement(element: PsiElement): Boolean {
         if (element is PsiComment) return true
         return isCommentElement(elementTypeName(element), element.javaClass.simpleName)
     }
@@ -127,7 +127,7 @@ class DocumentPsiContext(
                 val bodyEnd: Int
                 val next: Int
                 if (suffix.isEmpty()) {
-                    val lineEnd = indexOfChar(text, '\n', bodyStart).let { if (it < 0) length else it }
+                    val lineEnd = text.indexOf('\n', bodyStart).let { if (it < 0) length else it }
                     bodyEnd = lineEnd
                     next = lineEnd
                 } else {
@@ -143,11 +143,6 @@ class DocumentPsiContext(
             if (!matched) i++
         }
         return false
-    }
-
-    private fun indexOfChar(text: CharSequence, ch: Char, from: Int): Int {
-        for (i in from until text.length) if (text[i] == ch) return i
-        return -1
     }
 
     private fun indexOfText(text: CharSequence, s: String, from: Int): Int {
@@ -215,7 +210,7 @@ class DocumentPsiContext(
                     elements.add(node.psi)
                 } else if (classTargets.isNotEmpty() && node.textLength > 0) {
                     val psi = node.psi
-                    if (psi is com.intellij.psi.PsiComment) return
+                    if (psi is PsiComment) return
                     if (psi.javaClass.simpleName in classTargets) elements.add(psi)
                 }
             }
