@@ -38,7 +38,10 @@ class PsiStringStrategy(
         var element: PsiElement? = atCaret
         var best: BracePair? = null
         while (element != null && element !== file) {
-            val range = element.textRange
+            val range = element.textRange ?: break
+            // PSI can lag behind the document (uncommitted/detached tree): never feed
+            // offsets from an older tree into the live document's line map.
+            if (range.endOffset > text.length) break
             if (range.length > 0 && safeOffset in range.startOffset until range.endOffset) {
                 val name = context.psi.elementTypeName(element)
                 val className = element.javaClass.simpleName
@@ -233,6 +236,11 @@ class PsiStringStrategy(
         enabledStringCategories: Set<String>,
         explicitCategory: String?
     ): BracePair? {
+        // A stale PSI tree can report offsets past the live document; never pass them to
+        // Document.getLineNumber (throws IndexOutOfBoundsException).
+        val document = context.editor.document
+        val docLength = document.textLength
+        if (range.startOffset < 0 || range.startOffset >= docLength || range.endOffset > docLength) return null
         val quoteOffset = literalText.indexOfAny(QUOTE_CHARS)
         if (quoteOffset < 0) {
             val category = explicitCategory ?: "triple_quotes"
@@ -264,8 +272,8 @@ class PsiStringStrategy(
         val closingDelimiterStart = literalText.lastIndexOf(delimiter)
         if (closingDelimiterStart < quoteOffset + delimiterLength) return null
         if (!allowsMultiline(category) &&
-            context.editor.document.getLineNumber(range.startOffset) !=
-            context.editor.document.getLineNumber(range.endOffset - 1)
+            document.getLineNumber(range.startOffset) !=
+            document.getLineNumber(range.endOffset - 1)
         ) return null
         val leftDelimiter = literalText.substring(0, quoteOffset) + delimiter
         val rightDelimiter = literalText.substring(closingDelimiterStart)
@@ -277,7 +285,8 @@ class PsiStringStrategy(
         enabledStringCategories: Set<String>
     ): BracePair? {
         val text = context.documentText()
-        val start = element.textRange.startOffset
+        val start = element.textRange?.startOffset ?: return null
+        if (start < 0 || start >= text.length) return null
         val quote = text[start]
         if (quote !in QUOTE_CHARS) return null
         var run = 1

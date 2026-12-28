@@ -284,7 +284,7 @@ class HighlightRenderer(
         ) {
             return cached
         }
-        val clipped = extendEdgesToFullExtent(shape.clippedTo(viewport), fullBounds)
+        val clipped = clipPreservingContour(shape, viewport, fullBounds)
         cachedClipRects = shape.rects
         cachedClipViewport = viewport
         cachedClipAlpha = shape.alpha
@@ -293,30 +293,40 @@ class HighlightRenderer(
     }
 
     /**
-     * A shape clipped to a paint region must not get a border where the clip cut it:
-     * the block continues above/below the clip, so closing the contour at the clip
-     * edge would paint a horizontal border across the middle of the editor (or across
-     * a sticky line that only shows one row of a many-row block). Stretching the first
-     * and last kept rows back to the full shape's top/bottom moves those closing edges
-     * out of the painted region, where the graphics clip drops them, while the side
-     * edges keep running through the visible rows.
+     * Keeps only the rows that intersect [viewport], but preserves the block's real
+     * contour at the clip edges. Rows omitted above/below are replaced by one synthetic
+     * row taking the neighboring omitted row's left/right edge, so the step border
+     * between adjacent lines is still drawn where the clip boundary lands on a row
+     * boundary, and no fake horizontal border appears where the block continues.
+     * The kept rows keep their full heights (they intersect the viewport) so a clip
+     * cutting inside a row cannot move that row's real edge into the painted region.
      */
-    private fun extendEdgesToFullExtent(clipped: HighlightShape, fullBounds: HighlightShape.Bounds): HighlightShape {
-        val rects = clipped.rects
-        if (rects.isEmpty()) return clipped
-        val first = rects.first()
-        val last = rects.last()
-        val stretchTop = first.top > fullBounds.top + 0.01f
-        val stretchBottom = last.bottom < fullBounds.bottom - 0.01f
-        if (!stretchTop && !stretchBottom) return clipped
-        val result = ArrayList<HighlightRect>(rects.size)
-        for (index in rects.indices) {
-            val rect = rects[index]
-            val top = if (index == 0 && stretchTop) fullBounds.top else rect.top
-            val bottom = if (index == rects.lastIndex && stretchBottom) fullBounds.bottom else rect.bottom
-            result.add(HighlightRect(rect.left, top, rect.right, bottom))
+    private fun clipPreservingContour(
+        shape: HighlightShape,
+        viewport: HighlightRect,
+        fullBounds: HighlightShape.Bounds
+    ): HighlightShape {
+        val rows = shape.rects.filter { it.height > 0.5f && it.width > 0.5f }.ifEmpty { shape.rects }
+        var firstIndex = -1
+        var lastIndex = -1
+        for (index in rows.indices) {
+            val rect = rows[index]
+            if (rect.bottom <= viewport.top || rect.top >= viewport.bottom) continue
+            if (firstIndex < 0) firstIndex = index
+            lastIndex = index
         }
-        return HighlightShape(result, clipped.alpha)
+        if (firstIndex < 0) return HighlightShape(emptyList(), shape.alpha)
+        val result = ArrayList<HighlightRect>(lastIndex - firstIndex + 3)
+        if (firstIndex > 0) {
+            val previous = rows[firstIndex - 1]
+            result.add(HighlightRect(previous.left, fullBounds.top, previous.right, rows[firstIndex].top))
+        }
+        for (index in firstIndex..lastIndex) result.add(rows[index])
+        if (lastIndex < rows.lastIndex) {
+            val next = rows[lastIndex + 1]
+            result.add(HighlightRect(next.left, rows[lastIndex].bottom, next.right, fullBounds.bottom))
+        }
+        return HighlightShape(result, shape.alpha)
     }
 
     private fun boundsOfCached(shape: HighlightShape): HighlightShape.Bounds {
