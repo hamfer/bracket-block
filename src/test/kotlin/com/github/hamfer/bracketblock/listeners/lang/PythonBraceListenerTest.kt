@@ -8,7 +8,7 @@ class PythonBraceListenerTest : LanguageListenerTestBase() {
     override val expectedLanguages = setOf("python")
     override val pairChecks = listOf(
         PairCheck("(1 + 2)", 2, "(", ")"),
-        PairCheck("key", 2, "{", "}"),
+        PairCheck("{\"key\"", 1, "{", "}"),
         PairCheck("'single'", 2, "'", "'"),
         PairCheck("\"double\"", 2, "\"", "\""),
         PairCheck("triple quoted", 2, "\"\"\"", "\"\"\""),
