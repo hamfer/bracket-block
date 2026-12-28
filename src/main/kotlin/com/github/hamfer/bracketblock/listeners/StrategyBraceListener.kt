@@ -88,11 +88,7 @@ open class StrategyBraceListener(
             val candidates = strategies.asSequence()
                 .flatMap { it.findCandidates(context, offset) }
                 .filter { it.categoryId in enabled }
-                .filter {
-                    context.containsCaret(
-                        offset, it.caretLeft, it.caretRight, it.pair.leftBrace.text.isEmpty()
-                    )
-                }
+                .filter { context.containsCaret(offset, it.pair.leftBrace.offset, it.pair.rightBrace.offset) }
                 .filter { PairFilters.passes(context, it.pair) }
                 .toList()
             if (candidates.isEmpty()) return@compute null
