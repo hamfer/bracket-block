@@ -16,6 +16,7 @@ import com.intellij.openapi.editor.markup.CustomHighlighterRenderer
 import com.intellij.openapi.editor.markup.HighlighterLayer
 import com.intellij.openapi.editor.markup.HighlighterTargetArea
 import com.intellij.openapi.editor.markup.RangeHighlighter
+import com.intellij.openapi.util.Disposer
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.util.concurrent.CopyOnWriteArraySet
@@ -133,12 +134,14 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
         }
     }
 
+    private val documentListenerDisposable = Disposer.newDisposable("bracketblock.caret.document")
+
     init {
         // A second listener for the same editor would create duplicate highlighters and
         // drive the same animator twice; the newest listener takes over.
         activeListeners.filter { it.editor === editor && it !== this }.forEach { it.disposeForReplacement() }
         editor.caretModel.addCaretListener(this)
-        editor.document.addDocumentListener(documentListener)
+        editor.document.addDocumentListener(documentListener, documentListenerDisposable)
         activeListeners.add(this)
     }
 
@@ -265,7 +268,7 @@ class BracketBlockCaretListener(private val editor: Editor) : CaretListener, Dis
         disposed = true
         activeListeners.remove(this)
         editor.caretModel.removeCaretListener(this)
-        editor.document.removeDocumentListener(documentListener)
+        Disposer.dispose(documentListenerDisposable)
         if (forgetAnimator) {
             HighlightAnimator.forget(editor)
         }

@@ -9,7 +9,6 @@ import com.github.hamfer.bracketblock.listeners.PREVIEW_DOCUMENT_KEY
 import com.github.hamfer.bracketblock.listeners.StrategyBraceListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.EditorFactory
@@ -29,6 +28,7 @@ import com.intellij.openapi.fileTypes.UnknownFileType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
@@ -124,7 +124,7 @@ class SettingsCodePreview(
     private var listener: BraceListener? = null
     private var currentHighlighter: RangeHighlighter? = null
     private var caretListener: CaretListener? = null
-    private var documentListener: DocumentListener? = null
+    private var documentListenerDisposable: Disposable? = null
     private var ghostHighlighter: RangeHighlighter? = null
     private var ghostRendererSource: HighlightRenderer? = null
     private val ghostRenderer = CustomHighlighterRenderer { ed, _, g -> paintGhost(ed, g) }
@@ -213,7 +213,8 @@ class SettingsCodePreview(
         var document: Document? = null
         if (project != null) {
             try {
-                val created = ReadAction.compute<Pair<PsiFile, Document?>, RuntimeException> {
+                val created = ApplicationManager.getApplication()
+                    .runReadAction<Pair<PsiFile, Document?>, RuntimeException> {
                     val file = PsiFileFactory.getInstance(project)
                         .createFileFromText(sample.fileName, fileType, text)
                     file to PsiDocumentManager.getInstance(project).getDocument(file)
@@ -256,13 +257,14 @@ class SettingsCodePreview(
                 }
             }
         }
+        val docDisposable = Disposer.newDisposable("bracketblock.preview.document")
         ed.caretModel.addCaretListener(caret)
-        doc.addDocumentListener(docListener)
+        doc.addDocumentListener(docListener, docDisposable)
 
         editor = ed
         listener = createdListener
         caretListener = caret
-        documentListener = docListener
+        documentListenerDisposable = docDisposable
 
         val scroll = (ed as? EditorEx)?.scrollPane ?: JBScrollPane(ed.component)
         scroll.verticalScrollBarPolicy = ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED
@@ -293,13 +295,13 @@ class SettingsCodePreview(
         clearHighlighter(ed)
         removeGhostHighlighter()
         caretListener?.let { runCatching { ed.caretModel.removeCaretListener(it) } }
-        documentListener?.let { runCatching { ed.document.removeDocumentListener(it) } }
+        documentListenerDisposable?.let { runCatching { Disposer.dispose(it) } }
         runCatching { HighlightAnimator.forget(ed) }
         runCatching { EditorFactory.getInstance().releaseEditor(ed) }
         editor = null
         listener = null
         caretListener = null
-        documentListener = null
+        documentListenerDisposable = null
     }
 
     /**

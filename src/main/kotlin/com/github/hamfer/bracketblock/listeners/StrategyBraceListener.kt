@@ -81,22 +81,23 @@ open class StrategyBraceListener(
         // A pending edit leaves live PSI stale; commit first (write action, outside the read).
         context.psi.ensureCommitted()
         // Caret listeners run on EDT without read access; strategies walk PSI (element.parent, stubs).
-        return com.intellij.openapi.application.ReadAction.compute<BracePair?, RuntimeException> {
-            if (offset < 0 || offset > editor.document.textLength) return@compute null
+        return com.intellij.openapi.application.ApplicationManager.getApplication()
+            .runReadAction<BracePair?, RuntimeException> {
+            if (offset < 0 || offset > editor.document.textLength) return@runReadAction null
             val enabled = currentState().getEnabledCategoryIds(symbolSettings)
-            if (enabled.isEmpty()) return@compute null
+            if (enabled.isEmpty()) return@runReadAction null
             val candidates = strategies.asSequence()
                 .flatMap { it.findCandidates(context, offset) }
                 .filter { it.categoryId in enabled }
                 .filter { context.containsCaret(offset, it.pair.leftBrace.offset, it.pair.rightBrace.offset) }
                 .filter { PairFilters.passes(context, it.pair) }
                 .toList()
-            if (candidates.isEmpty()) return@compute null
+            if (candidates.isEmpty()) return@runReadAction null
             val maxPriority = candidates.maxOf { it.priority }
             val chosen = candidates.asSequence()
                 .filter { it.priority == maxPriority }
                 .minByOrNull { it.spanLength }
-                ?: return@compute null
+                ?: return@runReadAction null
             BracePair(
                 chosen.pair.leftBrace.text,
                 chosen.pair.rightBrace.text,

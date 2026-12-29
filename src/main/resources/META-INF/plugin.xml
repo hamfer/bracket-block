@@ -5,7 +5,6 @@
     <vendor>Ilham Ferdian Rudianata</vendor>
 
     <depends>com.intellij.modules.platform</depends>
-    <depends optional="true">com.intellij.database</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <editorFactoryListener
