@@ -11,7 +11,8 @@ class BracketBlockHighlighter(private val editor: Editor) {
     private val braceListener: BraceListener = BraceListenerFactory.createListener(
         editor,
         // Listener is constructed from a caret/EDT context, so PSI lookup needs read access.
-        com.intellij.openapi.application.ReadAction.compute<com.intellij.psi.PsiFile?, RuntimeException> {
+        com.intellij.openapi.application.ApplicationManager.getApplication()
+            .runReadAction<com.intellij.psi.PsiFile?, RuntimeException> {
             editor.project?.let { PsiDocumentManager.getInstance(it).getPsiFile(editor.document) }
         }
     )
