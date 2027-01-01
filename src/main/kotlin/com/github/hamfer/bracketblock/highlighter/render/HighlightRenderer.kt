@@ -264,31 +264,55 @@ class HighlightRenderer(
             }
             val visibleShape = clippedShapeCached(shape, visible, bounds)
             if (!visibleShape.isVisible) return
-            paintShape(graphics, visibleShape, bounds)
+            val uniform = isUniformContour(visibleShape)
+            if (uniform && canSkipBorder(visible, bounds, visibleShape)) {
+                paintBackgroundRects(graphics, visibleShape, bounds, visible)
+            } else if (uniform) {
+                paintUniformBlock(graphics, visibleShape, bounds, visible)
+            } else {
+                paintShape(graphics, visibleShape, bounds)
+            }
         } else {
             paintShape(graphics, shape)
         }
     }
 
-    private var cachedClipRects: List<HighlightRect>? = null
-    private var cachedClipViewport: HighlightRect? = null
-    private var cachedClipAlpha: Float = Float.NaN
-    private var cachedClipShape: HighlightShape? = null
+    /** Identity key: the rects list is checked by reference so cache lookups stay O(1) on 10k-row shapes. */
+    private class ClipKey(
+        val rects: List<HighlightRect>,
+        val viewport: HighlightRect,
+        val alpha: Float
+    ) {
+        override fun equals(other: Any?): Boolean =
+            other is ClipKey && rects === other.rects && viewport == other.viewport && alpha == other.alpha
+
+        override fun hashCode(): Int {
+            var result = System.identityHashCode(rects)
+            result = 31 * result + viewport.hashCode()
+            result = 31 * result + alpha.hashCode()
+            return result
+        }
+    }
+
+    private class OutlineKey(val rects: List<HighlightRect>, val arc: Float) {
+        override fun equals(other: Any?): Boolean =
+            other is OutlineKey && rects === other.rects && arc == other.arc
+
+        override fun hashCode(): Int = 31 * System.identityHashCode(rects) + arc.hashCode()
+    }
+
+    private val clipCache = object : LinkedHashMap<ClipKey, HighlightShape>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ClipKey, HighlightShape>?) = size > 24
+    }
+    private val outlineCache = object : LinkedHashMap<OutlineKey, Path2D.Float>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<OutlineKey, Path2D.Float>?) = size > 24
+    }
 
     private fun clippedShapeCached(shape: HighlightShape, viewport: HighlightRect, fullBounds: HighlightShape.Bounds): HighlightShape {
-        val cached = cachedClipShape
-        if (cached != null &&
-            cachedClipRects === shape.rects &&
-            cachedClipViewport == viewport &&
-            cachedClipAlpha == shape.alpha
-        ) {
-            return cached
-        }
+        val key = ClipKey(shape.rects, viewport, shape.alpha)
+        clipCache[key]?.let { return it }
         val clipped = clipPreservingContour(shape, viewport, fullBounds)
-        cachedClipRects = shape.rects
-        cachedClipViewport = viewport
-        cachedClipAlpha = shape.alpha
-        cachedClipShape = clipped
+        clipCache[key] = clipped
         return clipped
     }
 
@@ -306,7 +330,81 @@ class HighlightRenderer(
         viewport: HighlightRect,
         fullBounds: HighlightShape.Bounds
     ): HighlightShape {
-        val rows = shape.rects.filter { it.height > 0.5f && it.width > 0.5f }.ifEmpty { shape.rects }
+        val rows = shape.rects
+        if (rows.isEmpty()) return shape
+        // Rows are ordered by visual line, so their bottoms are non-decreasing:
+        // find the first row that reaches into the viewport by binary search instead
+        // of scanning the whole (possibly 10k-row) stack on every scroll frame.
+        var low = 0
+        var high = rows.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (rows[mid].bottom <= viewport.top) low = mid + 1 else high = mid
+        }
+        var firstIndex = -1
+        var lastIndex = -1
+        var index = low
+        while (index < rows.size) {
+            val rect = rows[index]
+            if (rect.top >= viewport.bottom) break
+            if (rect.height > 0.5f && rect.width > 0.5f) {
+                if (firstIndex < 0) firstIndex = index
+                lastIndex = index
+            }
+            index++
+        }
+        if (firstIndex < 0) {
+            // All intersecting rows were degenerate; keep the old fallback behavior
+            // only when no valid row exists in the whole stack.
+            if (rows.any { it.height > 0.5f && it.width > 0.5f }) {
+                return HighlightShape(emptyList(), shape.alpha)
+            }
+            return clipPreservingContourUnfiltered(shape, viewport, fullBounds)
+        }
+        val previousIndex = previousValidRow(rows, firstIndex)
+        val nextIndex = nextValidRow(rows, lastIndex)
+        val result = ArrayList<HighlightRect>(lastIndex - firstIndex + 3)
+        if (previousIndex >= 0) {
+            val previous = rows[previousIndex]
+            result.add(HighlightRect(previous.left, fullBounds.top, previous.right, rows[firstIndex].top))
+        }
+        for (i in firstIndex..lastIndex) {
+            val rect = rows[i]
+            if (rect.height > 0.5f && rect.width > 0.5f) result.add(rect)
+        }
+        if (nextIndex >= 0) {
+            val next = rows[nextIndex]
+            result.add(HighlightRect(next.left, rows[lastIndex].bottom, next.right, fullBounds.bottom))
+        }
+        return HighlightShape(result, shape.alpha)
+    }
+
+    private fun previousValidRow(rows: List<HighlightRect>, from: Int): Int {
+        var i = from - 1
+        while (i >= 0) {
+            val rect = rows[i]
+            if (rect.height > 0.5f && rect.width > 0.5f) return i
+            i--
+        }
+        return -1
+    }
+
+    private fun nextValidRow(rows: List<HighlightRect>, from: Int): Int {
+        var i = from + 1
+        while (i < rows.size) {
+            val rect = rows[i]
+            if (rect.height > 0.5f && rect.width > 0.5f) return i
+            i++
+        }
+        return -1
+    }
+
+    private fun clipPreservingContourUnfiltered(
+        shape: HighlightShape,
+        viewport: HighlightRect,
+        fullBounds: HighlightShape.Bounds
+    ): HighlightShape {
+        val rows = shape.rects
         var firstIndex = -1
         var lastIndex = -1
         for (index in rows.indices) {
@@ -332,6 +430,111 @@ class HighlightRenderer(
     private fun boundsOfCached(shape: HighlightShape): HighlightShape.Bounds {
         boundsOf(shape.rects)?.let { return it }
         return shape.bounds
+    }
+
+    /**
+     * True when the painted clip lies strictly inside a uniform block contour, so the
+     * border (side edges at the block's left/right plus top/bottom edges far outside
+     * the clip) cannot touch the paint region. Interior indent steps would draw
+     * horizontal border segments inside the clip, so a non-uniform left/right keeps
+     * the border paint.
+     */
+    private fun canSkipBorder(visible: HighlightRect, bounds: HighlightShape.Bounds, shape: HighlightShape): Boolean {
+        if (!enableBorder) return false
+        val margin = borderWidth + 2f
+        if (visible.left <= bounds.left + margin || visible.right >= bounds.right - margin) return false
+        if (visible.top <= bounds.top + margin || visible.bottom >= bounds.bottom - margin) return false
+        val rows = shape.rects
+        if (rows.isEmpty()) return false
+        val first = rows[0]
+        val last = rows[rows.size - 1]
+        // Synthetic edge rows stretch to the full bounds; their inner edge is the one
+        // that matters. Require every row to share the same left/right edge.
+        for (i in 1 until rows.size) {
+            val r = rows[i]
+            if (r.left != first.left || r.right != first.right) return false
+        }
+        if (rows.size == 1) return first.left == last.left && first.right == last.right
+        return true
+    }
+
+    private fun isUniformContour(shape: HighlightShape): Boolean {
+        val rows = shape.rects
+        if (rows.isEmpty()) return true
+        val first = rows[0]
+        for (i in 1 until rows.size) {
+            val r = rows[i]
+            if (r.left != first.left || r.right != first.right) return false
+        }
+        return true
+    }
+
+    private fun paintBackgroundRects(graphics: Graphics2D, shape: HighlightShape, bounds: HighlightShape.Bounds, visible: HighlightRect) {
+        if (!shape.isVisible || gradientStops.isEmpty()) return
+        val paint = backgroundPaint(bounds)
+        val previousComposite = graphics.composite
+        if (shape.alpha < 1f) {
+            graphics.composite = java.awt.AlphaComposite.getInstance(
+                java.awt.AlphaComposite.SRC_OVER,
+                shape.alpha.coerceIn(0f, 1f)
+            )
+        }
+        try {
+            graphics.paint = paint
+            if (isUniformContour(shape)) {
+                val rect = shape.rects[0]
+                val top = maxOf(shape.rects[0].top, visible.top)
+                val bottom = minOf(shape.rects[shape.rects.size - 1].bottom, visible.bottom)
+                if (bottom > top) {
+                    graphics.fill(java.awt.geom.Rectangle2D.Float(rect.left, top, rect.width, bottom - top))
+                }
+            } else {
+                for (rect in shape.rects) {
+                    graphics.fill(java.awt.geom.Rectangle2D.Float(rect.left, rect.top, rect.width, rect.height))
+                }
+            }
+        } finally {
+            if (shape.alpha < 1f) graphics.composite = previousComposite
+        }
+    }
+
+    private fun paintUniformBlock(graphics: Graphics2D, shape: HighlightShape, bounds: HighlightShape.Bounds, visible: HighlightRect) {
+        if (!shape.isVisible) return
+        if (gradientStops.isNotEmpty()) paintBackgroundRects(graphics, shape, bounds, visible)
+        if (enableBorder) {
+            val previousComposite = graphics.composite
+            if (shape.alpha < 1f) {
+                graphics.composite = java.awt.AlphaComposite.getInstance(
+                    java.awt.AlphaComposite.SRC_OVER,
+                    shape.alpha.coerceIn(0f, 1f)
+                )
+            }
+            val oldAntialias = graphics.getRenderingHint(RenderingHints.KEY_ANTIALIASING)
+            graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            try {
+                paintBorder(graphics, bounds, outlineFor(shape))
+            } finally {
+                graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, oldAntialias)
+                if (shape.alpha < 1f) graphics.composite = previousComposite
+            }
+        }
+    }
+
+    private fun paintBackgroundOnly(graphics: Graphics2D, shape: HighlightShape, bounds: HighlightShape.Bounds) {
+        if (!shape.isVisible) return
+        val contour = outlineFor(shape)
+        val previousComposite = graphics.composite
+        if (shape.alpha < 1f) {
+            graphics.composite = java.awt.AlphaComposite.getInstance(
+                java.awt.AlphaComposite.SRC_OVER,
+                shape.alpha.coerceIn(0f, 1f)
+            )
+        }
+        try {
+            paintBackground(graphics, bounds, contour)
+        } finally {
+            if (shape.alpha < 1f) graphics.composite = previousComposite
+        }
     }
 
     /**
@@ -387,20 +590,12 @@ class HighlightRenderer(
     }
 
     private fun outlineFor(shape: HighlightShape): Path2D.Float {
-        val cached = targetOutlinePath
-        if (cached != null && targetOutlineRects === shape.rects && targetOutlineArc == cornerArc) {
-            return cached
-        }
+        val key = OutlineKey(shape.rects, cornerArc)
+        outlineCache[key]?.let { return it }
         val built = shape.outline(cornerArc)
-        targetOutlineRects = shape.rects
-        targetOutlineArc = cornerArc
-        targetOutlinePath = built
+        outlineCache[key] = built
         return built
     }
-
-    private var targetOutlineRects: List<HighlightRect>? = null
-    private var targetOutlineArc: Float = Float.NaN
-    private var targetOutlinePath: Path2D.Float? = null
 
     /**
      * Paints a highlight shape at [ghostRects] with [alpha] on top of the editor,
